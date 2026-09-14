@@ -8,13 +8,14 @@ precisa e grava comprimida em acervo_cprm/dados/catalogo_sig.csv.gz.
     python gerar_catalogo.py --origem "D:\\dados\\catalogo.csv"
 
 Por que so uma fatia: o catalogo completo tem 5.258 linhas e 35 colunas (5,3 MB).
-O plugin usa 1.824 linhas e 12 colunas, que comprimidas dao 70 KB — cabe no
+O plugin usa 4.719 linhas e 12 colunas, que comprimidas dao 174 KB — cabe no
 repositorio do plugin sem incomodar ninguem.
 
 O link de download ja vem verificado no catalogo, entao o plugin so precisa
 baixar, descompactar e adicionar.
 """
 
+import io
 import sys
 import csv
 import gzip
@@ -77,9 +78,6 @@ def gerar(origem: Path, destino: Path, manifesto: Path) -> dict:
                                r["nivel_4"], r["titulo"]))
 
     destino.parent.mkdir(parents=True, exist_ok=True)
-    conteudo = []
-    cabecalho = ",".join(COLUNAS)
-    import io
     buf = io.StringIO()
     w = csv.DictWriter(buf, fieldnames=COLUNAS, extrasaction="ignore",
                        lineterminator="\n")
