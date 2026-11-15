@@ -13,7 +13,7 @@ about=O acervo GEOSGB dentro do QGIS: 4.719 camadas e 643 GB de mapas geologicos
     Downloads run in the background, packages are unzipped and you choose which layers go into the project.
     It also delivers map-ready what would otherwise need manual processing: converts airborne geophysical XYZ files into point layers, turns geochemistry spreadsheets into layers and removes the white frame from geophysics GeoTIFFs.
     The catalog and the municipality search work offline. No external dependencies.
-version=1.0.2
+version=1.1.0
 author=Blenda Bastos
 email=blenda.bastos@hotmail.com
 
