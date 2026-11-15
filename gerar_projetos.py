@@ -27,8 +27,8 @@ Sao quatro camadas, uma por serie de projeto:
 POR QUE ISTO EXISTE. O filtro espacial deduz a posicao do codigo de folha do
 IBGE (ver folhas.py), e isso cobre 71% do acervo — mas zero por cento da
 aerogeofisica, indexada por PROJETO e nao por folha: os titulos sao "1009-XYZ",
-"3065-Geotif". Com esta tabela, `Geofisica-XYZ` sai de 0% para 85% e
-`Geofisica-Geotiff` de 32% para 90%.
+"3065-Geotif". Com esta tabela, `Geofisica-XYZ` sai de 0% para 87,9% e
+`Geofisica-Geotiff` de 32,5% para 90,1%.
 
 A CHAVE E `ID_PROJETO` SOZINHO. Parece obvio depois, mas `ID_SERIE` vale 1000 e
 `ID_PROJETO` vale "1060" — a serie ja esta dentro do numero. Somar os dois

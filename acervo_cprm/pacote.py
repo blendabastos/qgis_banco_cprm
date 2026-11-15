@@ -15,6 +15,7 @@ import sys
 import zipfile
 from pathlib import Path
 
+from .catalogo import bytes_legivel
 from .config import (EXTENSOES_VETORIAIS, EXTENSOES_RASTER, EXTENSOES_NUVEM,
                      EXTENSOES_TABELA, EXTENSOES_SO_DOWNLOAD,
                      COLUNAS_LATITUDE, COLUNAS_LONGITUDE,
@@ -63,9 +64,9 @@ def caminho_longo(p) -> str:
     """
     Prefixo \\?\\ para escapar do limite de 260 caracteres.
 
-    Faz falta aqui: a pasta de destino do usuario, mais a hierarquia do site
-    (ate 4 niveis), mais a subpasta do ZIP, mais o nome do shapefile passam de
-    260 com facilidade.
+    Faz falta aqui: a pasta de destino do usuario, mais a pasta do pacote,
+    mais as subpastas do ZIP, mais o nome do shapefile passam de 260 com
+    facilidade — os nomes internos do ZIP quem escolhe e o SGB.
     """
     p = os.path.abspath(str(p))
     if sys.platform == "win32" and not p.startswith("\\\\?\\"):
@@ -260,14 +261,12 @@ class CamadaEncontrada:
 
 
 def _tamanho_legivel(p: Path) -> str:
+    """Tamanho do arquivo em disco; a formatacao e a de `catalogo`, e so la."""
     try:
         n = os.path.getsize(caminho_longo(p))
     except OSError:
         return "—"
-    for unidade, limite in (("GB", 2**30), ("MB", 2**20), ("KB", 2**10)):
-        if n >= limite:
-            return f"{n/limite:,.1f} {unidade}".replace(",", ".")
-    return f"{n} B"
+    return bytes_legivel(n) if n > 0 else "0 B"
 
 
 def _codificacao(shp: Path) -> str:

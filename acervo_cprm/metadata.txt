@@ -1,15 +1,18 @@
 [general]
 name=Acervo SIG - CPRM
 qgisMinimumVersion=4.0
-description=Catalogo do acervo GEOSGB do Servico Geologico do Brasil (SGB/CPRM) diretamente no QGIS: pesquise, baixe e adicione dados ao projeto.
-about=Acesso a 4.719 camadas e 643 GB de dados, com busca por folha, projeto ou palavra-chave, downloads em segundo plano e selecao por pacote.
-    Suporta diversos formatos, incluindo SHP, KML, KMZ, GeoPackage, GeoJSON, GeoTIFF, LAS/LAZ, XLSX, CSV e a carta geologica em PDF.
-    Tambem permite converter XYZ do Geosoft em pontos e espacializar planilhas de geoquimica. O catalogo e embutido e atualizavel pelo repositorio, sem dependencias externas.
+description=Busque, baixe e abra no QGIS o acervo de dados geologicos do Servico Geologico do Brasil (SGB/CPRM), sem sair do projeto.
+about=O acervo GEOSGB dentro do QGIS: 4.719 camadas e 643 GB de mapas geologicos, aerogeofisica, geoquimica, LiDAR e ortofotos.
+    Encontre o que precisa por folha, projeto ou palavra-chave, ou mostre apenas o que cobre a area visivel do mapa ou um municipio.
+    O download roda em segundo plano, o pacote e descompactado e voce escolhe quais camadas entram no projeto.
+    Tambem entrega pronto para o mapa o que exigiria tratamento manual: converte arquivos aerogeofisicos XYZ em pontos, transforma planilhas de geoquimica em camadas e remove a moldura branca dos GeoTIFF de geofisica.
+    Catalogo e busca por municipio funcionam sem internet. Sem dependencias externas.
 
-    Catalog of the GEOSGB collection of the Geological Survey of Brazil (SGB/CPRM) inside QGIS: search, download and add data to your project.
-    Access to 4,719 layers and 643 GB of data, with search by map sheet, project or keyword, background downloads and per-package selection.
-    Supports many formats, including SHP, KML, KMZ, GeoPackage, GeoJSON, GeoTIFF, LAS/LAZ, XLSX, CSV and the geological map as PDF.
-    It also converts Geosoft XYZ files into point layers and turns geochemistry spreadsheets into layers. The catalog is bundled and updatable from the repository, with no external dependencies.
+    The GEOSGB collection of the Geological Survey of Brazil (SGB/CPRM) inside QGIS: 4,719 layers and 643 GB of geological maps, airborne geophysics, geochemistry, LiDAR and orthophotos.
+    Find data by map sheet, project or keyword, or show only what covers the visible map area or a municipality.
+    Downloads run in the background, packages are unzipped and you choose which layers go into the project.
+    It also delivers map-ready what would otherwise need manual processing: converts airborne geophysical XYZ files into point layers, turns geochemistry spreadsheets into layers and removes the white frame from geophysics GeoTIFFs.
+    The catalog and the municipality search work offline. No external dependencies.
 version=1.0.2
 author=Blenda Bastos
 email=blenda.bastos@hotmail.com

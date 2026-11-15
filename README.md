@@ -12,7 +12,7 @@ Você busca a folha ou o projeto no painel, confirma o download, escolhe o que d
 pacote interessa, e as camadas entram no mapa. Sem navegar o site, sem
 descompactar à mão, sem procurar onde o arquivo caiu.
 
-Também abre o que o QGIS sozinho não abre: os **126 projetos aerogeofísicos** em
+Também entrega pronto para o mapa o que exigiria tratamento manual: os **126 projetos aerogeofísicos** em
 formato Geosoft (248 GB de XYZ, perto de 1,4 bilhão de pontos) viram tabelas de
 pontos, e as **planilhas de geoquímica** sem shapefile viram camadas a partir
 das colunas de coordenada.
@@ -189,8 +189,10 @@ Decisões que valem registro:
   12,4 GB. Na thread da interface, o QGIS congelaria.
 - **Rede via `QgsNetworkAccessManager`, não `urllib`.** O NAM respeita o proxy,
   os certificados e o timeout configurados no QGIS.
-- **`config.TIPOS_INCLUIDOS` é fonte única.** O gerador do catálogo filtra por
-  ela, o painel monta o seletor com ela, e um teste falha se divergirem.
+- **`config.TIPOS_INCLUIDOS` é fonte única do que entra no catálogo.** O
+  gerador e o *Atualizar catálogo* filtram por ela, e um teste falha se o
+  catálogo trouxer tipo fora dela. O seletor do painel é uma lista própria, que
+  agrupa esses tipos e pega os rótulos em `config.ROTULO_TIPO`.
 - **Análise antes de conversão, sempre.** `xyz.analisar()` lê 4.000 linhas e já
   verifica a extensão resultante, antes de gastar 30 minutos com o arquivo todo.
 - **Caminhos longos.** Toda escrita passa por `pacote.criar_pasta`, que sempre
@@ -215,7 +217,7 @@ python gerar_catalogo.py
 
 Lê o `catalogo.csv` completo, filtra por `config.TIPOS_INCLUIDOS` e
 `status=ok`, mantém 12 das 35 colunas e grava comprimido — de 5,3 MB para
-102 KB.
+174 KB.
 
 ---
 

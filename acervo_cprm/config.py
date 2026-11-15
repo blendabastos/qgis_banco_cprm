@@ -16,11 +16,14 @@ COLUNAS_CATALOGO = [
     "nome_arquivo", "formato", "tamanho_bytes", "link_download", "origem",
 ]
 
-#: Os tipos do acervo que o plugin oferece. Fonte unica: `gerar_catalogo.py`
-#: filtra por esta lista e o painel monta o seletor de tipo a partir dela.
+#: Os tipos do acervo que o plugin oferece. Fonte unica do que entra no
+#: catalogo: `gerar_catalogo.py` e `catalogo.filtrar_sig_do_catalogo_completo`
+#: filtram por esta lista. O seletor de tipo do painel e uma lista propria, que
+#: agrupa estes tipos.
 #:
-#: Entra tambem o que o QGIS nao abre. O XYZ do Geosoft e baixavel ainda que
-#: so o Oasis Montaj o leia, e "Mapa" e a carta geologica em PDF que acompanha
+#: Entra tambem o que o QGIS nao abre sozinho. O XYZ do Geosoft e baixado e o
+#: plugin o converte em pontos (xyz.py), e "Mapa" e a carta geologica em PDF
+#: que acompanha
 #: cada folha — ela cai no mesmo ramo da arvore que os vetores daquela folha,
 #: entao quem esta olhando a folha acha a carta ali do lado.
 #:
@@ -92,8 +95,9 @@ EXTENSOES_NUVEM = {".las", ".laz", ".copc.laz"}
 #:
 #: Os XYZ dos projetos aerogeofisicos (serie 1000/3000) sao formato Geosoft,
 #: com blocos "LI n" e sem cabecalho delimitado. O provedor de texto delimitado
-#: do QGIS nao da conta. Ficam extraidos na pasta, para abrir no Oasis Montaj
-#: ou converter — e o dialogo diz isso em vez de ignorar o arquivo em silencio.
+#: do QGIS nao da conta. O .xyz o plugin converte em pontos (xyz.py); o bruto
+#: e os demais ficam extraidos na pasta, para o Oasis Montaj — e o dialogo os
+#: lista em vez de ignorar o arquivo em silencio.
 #: O .pdf esta aqui como FALLBACK. A carta em PDF do SGB costuma ser um
 #: GeoPDF — o GDAL a abre como raster, com CRS e tudo, e e assim que ela entra
 #: no projeto. Mas nem toda carta traz a georreferencia, e essas nao tem onde

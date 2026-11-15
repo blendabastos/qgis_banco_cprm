@@ -82,7 +82,7 @@ class TesteContraOCatalogo(unittest.TestCase):
 
     def test_a_aerogeofisica_ganhou_posicao(self):
         """
-        Medido: 116 de 141 XYZ e 122 de 243 Geotiff casam com o indice.
+        Medido: 124 de 141 XYZ e 140 de 243 Geotiff casam com o indice.
         Os que faltam sao projetos que o SGB publica sem poligono no indice.
         """
         for tipo, minimo in (("Geofísica-XYZ", 0.75),

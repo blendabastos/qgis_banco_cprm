@@ -49,7 +49,7 @@ COLUNAS = [
     "id",             # ID no GEOSGB
     "titulo",         # como aparece no site
     "nivel_1", "nivel_2", "nivel_3", "nivel_4",   # hierarquia, para a arvore
-    "tipo",           # ver TIPOS_GEOESPACIAIS
+    "tipo",           # ver config.TIPOS_INCLUIDOS
     "nome_arquivo",   # nome real no servidor, extensao ja corrigida
     "formato",
     "tamanho_bytes",
@@ -57,14 +57,10 @@ COLUNAS = [
     "origem",         # rigeo | gd
 ]
 
-#: Os tipos que entram no plugin: tudo que e DADO GEOESPACIAL.
-#:
-#: Nao e a mesma coisa que "o QGIS abre". Os XYZ dos projetos aerogeofisicos
-#: (serie 1000/3000) sao formato Geosoft, com blocos "LI n" e sem cabecalho
-#: delimitado — o QGIS nao le. Ainda assim precisam estar no catalogo: o
-#: usuario baixa e abre no Oasis Montaj, ou converte. O plugin baixa e extrai
-#: tudo; adicionar como camada e o que fica condicionado ao formato.
-#:
+# Os tipos que entram no plugin vem de `config.TIPOS_INCLUIDOS`, e nao e a
+# mesma coisa que "o QGIS abre". Os XYZ dos projetos aerogeofisicos (serie
+# 1000/3000) sao formato Geosoft, com blocos "LI n" — o QGIS nao le. Estao no
+# catalogo porque o plugin os baixa e converte em pontos (xyz.py).
 
 
 def gerar(origem: Path, destino: Path, manifesto: Path) -> dict:

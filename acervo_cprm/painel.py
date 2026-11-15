@@ -110,8 +110,9 @@ class PainelAcervo(QDockWidget):
             "Mostra apenas o que cruza a extensão visível do mapa.\n\n"
             "O acervo não publica geometria: a posição é deduzida do código de "
             "folha no título (SC.24, SB.21-Z-A-III…), que segue a malha do "
-            "IBGE.\nAs camadas que não trazem código — XYZ, LiDAR e ortofoto, "
-            "indexados por projeto — ficam de fora, e o painel diz quantas são.")
+            "IBGE, e, na aerogeofísica, do número do projeto (1009-XYZ).\n"
+            "As camadas que não trazem nem um nem outro — LiDAR, ortofoto e "
+            "parte da geoquímica — ficam de fora, e o painel diz quantas são.")
         self.so_na_tela.toggled.connect(self._alternar_filtro_espacial)
         linha.addWidget(self.so_na_tela)
         leiaute.addLayout(linha)
