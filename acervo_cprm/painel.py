@@ -661,6 +661,14 @@ class PainelAcervo(QDockWidget):
             self._aviso(f"Baixou, mas não consegui ler o pacote: {e}",
                         Qgis.MessageLevel.Warning)
             return
+        try:
+            # Planilha de analises + shape das amostras: mede a juncao antes
+            # de abrir o dialogo, para ele mostrar quantas linhas casam.
+            from . import geoquimica
+            geoquimica.planejar_pacote(itens)
+        except Exception as e:                       # noqa: BLE001
+            registrar(f"Não consegui avaliar a junção das análises: {e}",
+                      Qgis.MessageLevel.Warning)
         if not itens:
             # Nao abrimos o Explorer sozinho: janela do sistema pulando na
             # frente do QGIS parece erro, e esconde o que de fato aconteceu.
@@ -674,16 +682,91 @@ class PainelAcervo(QDockWidget):
             self._aviso(f"Pacote salvo em {pasta}")
             return
 
-        adicionadas, falhas = pacote.adicionar_ao_projeto(
-            dialogo.selecionadas, camada.titulo[:60],
+        self._converter_e_adicionar(
+            dialogo.selecionadas, camada.titulo,
             em_pontos=dialogo.converter_em_pontos,
-            crs_authid=dialogo.crs_escolhido)
+            crs_authid=dialogo.crs_escolhido,
+            juntar=dialogo.juntar_analises)
+
+    def _converter_e_adicionar(self, selecionadas, titulo: str,
+                               em_pontos: bool, crs_authid: str, juntar: bool):
+        """
+        Passo 5: converte as tabelas em segundo plano e so entao adiciona.
+
+        Sem tabela para converter, adiciona direto. Com tabela, a conversao
+        roda como QgsTask, com a mesma barra do download e do XYZ: um pacote
+        de geoquimica com cinco abas grandes deixava o QGIS parado, sem aviso,
+        entre o clique em "Adicionar" e as camadas aparecerem.
+
+        Devolve a tarefa criada, ou None quando nao houve o que converter.
+        """
+        from .tarefa_tabelas import TarefaPrepararTabelas, trabalhos_de
+
+        trabalhos = trabalhos_de(selecionadas, em_pontos, juntar)
+        if not trabalhos:
+            self._adicionar(selecionadas, titulo, em_pontos, crs_authid,
+                            juntar, {})
+            return None
+
+        tarefa = TarefaPrepararTabelas(trabalhos, crs_authid)
+        n = len(trabalhos)
+        self._abrir_barra(
+            tarefa, "Convertendo %d tabela%s de geoquímica em pontos…"
+            % (n, "s" if n != 1 else ""))
+        tarefa.concluido.connect(
+            lambda prontos, t=tarefa: self._apos_converter_tabelas(
+                prontos, selecionadas, titulo, em_pontos, crs_authid, juntar,
+                t.avisos))
+        tarefa.falhou.connect(self._apos_falhar_tabelas)
+        self.tarefas.append(tarefa)
+        self._iniciar_tarefa(tarefa)
+        return tarefa
+
+    def _iniciar_tarefa(self, tarefa):
+        """Entrega a tarefa ao gerenciador do QGIS. Separado para os testes."""
+        QgsApplication.taskManager().addTask(tarefa)
+
+    def _apos_converter_tabelas(self, prontos, selecionadas, titulo,
+                                em_pontos, crs_authid, juntar, avisos=()):
+        self._fechar_barra()
+        self._limpar_tarefas()
+        self._adicionar(selecionadas, titulo, em_pontos, crs_authid, juntar,
+                        prontos, avisos)
+
+    def _apos_falhar_tabelas(self, mensagem: str):
+        self._fechar_barra()
+        self._limpar_tarefas()
+        if mensagem == "cancelado":
+            self._aviso("Conversão cancelada; nada foi adicionado ao projeto")
+            return
+        self._aviso(f"Conversão das tabelas falhou: {mensagem}",
+                    Qgis.MessageLevel.Critical)
+
+    def _adicionar(self, selecionadas, titulo, em_pontos, crs_authid, juntar,
+                   prontos, avisos=()):
+        """Passo 6: poe as camadas no projeto e diz o que aconteceu."""
+        # Com a tarefa, a conversao ja aconteceu: o que nao esta em `prontos`
+        # falhou la e entra como tabela — nao tenta de novo na interface.
+        ja_convertido = bool(prontos) or bool(avisos)
+        adicionadas, falhas = pacote.adicionar_ao_projeto(
+            selecionadas, titulo[:60],
+            em_pontos=em_pontos and not ja_convertido,
+            crs_authid=crs_authid,
+            juntar=juntar and not ja_convertido,
+            prontos=prontos)
         msg = f"{len(adicionadas)} camadas adicionadas"
-        if dialogo.converter_em_pontos:
-            msg += f" (tabelas espacializadas em {dialogo.crs_escolhido})"
+        if juntar:
+            msg += " (análises juntadas ao shape das amostras)"
+        if em_pontos:
+            msg += f" (tabelas espacializadas em {crs_authid})"
+        if avisos:
+            msg += (f", {len(avisos)} tabelas não converteram e entraram "
+                    f"sem geometria")
         if falhas:
             msg += f", {len(falhas)} não abriram"
-        self._aviso(msg, Qgis.MessageLevel.Success if adicionadas else Qgis.MessageLevel.Warning)
+        self._aviso(msg, Qgis.MessageLevel.Success
+                    if adicionadas and not avisos
+                    else Qgis.MessageLevel.Warning)
 
     def _apos_falhar(self, mensagem: str, camada):
         self._fechar_barra()

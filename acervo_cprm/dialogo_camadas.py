@@ -60,7 +60,8 @@ class DialogoCamadas(QDialog):
         for esp, singular, plural in (("vetor", "vetorial", "vetoriais"),
                                       ("raster", "raster", "rasters"),
                                       ("nuvem", "nuvem de pontos",
-                                       "nuvens de pontos")):
+                                       "nuvens de pontos"),
+                                      ("tabela", "tabela", "tabelas")):
             n = conta(esp)
             if n:
                 partes.append(f"{n} {singular if n == 1 else plural}")
@@ -148,6 +149,15 @@ class DialogoCamadas(QDialog):
         if com_coord:
             leiaute.addWidget(self._bloco_espacializar(com_coord))
 
+        # Planilha de analises SEM coordenada, em pacote que traz o shape das
+        # amostras: a coordenada esta no shape e a concentracao na planilha.
+        # Sao 205 dos 337 pacotes de geoquimica — ver geoquimica.py.
+        self.juntar = None
+        com_juncao = [i for i in self.itens
+                      if i.especie == "tabela" and i.juncao and i.valida]
+        if com_juncao:
+            leiaute.addWidget(self._bloco_juntar(com_juncao))
+
         atalhos = QHBoxLayout()
         for rotulo, estado in (("Marcar todas", Qt.CheckState.Checked),
                                ("Desmarcar todas", Qt.CheckState.Unchecked)):
@@ -203,6 +213,46 @@ class DialogoCamadas(QDialog):
         except ImportError:
             linha.addStretch()
         return caixa
+
+    def _bloco_juntar(self, com_juncao) -> QWidget:
+        """
+        Opcao de juntar as planilhas de analise ao shape das amostras.
+
+        O texto diz a chave e quantas linhas casaram, e o tooltip detalha aba
+        por aba. A juncao e uma leitura nossa do pacote — qual coluna e a
+        chave, qual shape e o das amostras —, e quem conhece o dado precisa
+        ver essa leitura antes de aceitar a camada.
+        """
+        from qgis.PyQt.QtWidgets import QCheckBox
+
+        quantas = len(com_juncao)
+        linhas = sum(i.juncao.linhas for i in com_juncao)
+        casadas = sum(i.juncao.casadas for i in com_juncao)
+        chaves = []
+        for i in com_juncao:
+            if i.juncao.chave_usada and i.juncao.chave_usada not in chaves:
+                chaves.append(i.juncao.chave_usada)
+        milhar = lambda n: f"{n:,}".replace(",", ".")       # noqa: E731
+        self.juntar = QCheckBox(
+            f"Juntar {quantas} tabela{'s' if quantas > 1 else ''} de análise "
+            f"ao shape das amostras, por {' / '.join(chaves)} — "
+            f"{milhar(casadas)} de {milhar(linhas)} linhas casam")
+        self.juntar.setChecked(True)
+        dica = ["Grava um GeoPackage ao lado da planilha: um ponto por linha "
+                "da planilha, na coordenada da amostra,",
+                "com os atributos do shape seguidos dos resultados. Amostra "
+                "analisada por mais de um método",
+                "vira mais de um ponto no mesmo lugar, com ABERTURA e LEITURA "
+                "dizendo qual é qual.", ""]
+        for i in com_juncao:
+            dica.append(f"{i.nome}: {i.juncao.resumo}")
+            dica.extend("    " + d for d in i.juncao.detalhes)
+        self.juntar.setToolTip("\n".join(dica))
+        return self.juntar
+
+    @property
+    def juntar_analises(self) -> bool:
+        return bool(self.juntar and self.juntar.isChecked())
 
     @property
     def crs_escolhido(self) -> str:

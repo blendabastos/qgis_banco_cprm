@@ -88,6 +88,12 @@ EXTENSOES_ARQUIVO_MORTO = {".zip"}
 #: mesma amostragem da aba que os originou.
 SUFIXO_PONTOS = "_pontos.gpkg"
 
+#: Sufixo dos GeoPackage que o plugin gera ao juntar a planilha de analises ao
+#: shape das amostras (geoquimica.py). Ignorados ao listar o pacote pela mesma
+#: razao do de cima: a juncao e reofertada a partir da planilha, e listar a
+#: saida mostraria as mesmas analises duas vezes.
+SUFIXO_ANALISES = "_analises.gpkg"
+
 #: Extensoes de nuvem de pontos (QGIS 4 abre via PDAL).
 EXTENSOES_NUVEM = {".las", ".laz", ".copc.laz"}
 

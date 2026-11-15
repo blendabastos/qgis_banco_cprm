@@ -120,6 +120,26 @@ acervo.
 - **Saída:** GeoPackage ao lado da planilha, com todos os atributos originais
   preservados. Registros sem coordenada válida são descartados.
 
+### Junção das análises de geoquímica ao shape das amostras
+
+Junta a planilha de resultados analíticos ao shapefile das amostras do mesmo
+pacote — 205 dos 337 pacotes de geoquímica. O shape traz a coordenada e a ficha
+de campo; a planilha traz as concentrações, sem coordenada.
+
+- **Chave:** o número de laboratório (`Num_Lab`, `NÚMERO_DE_LABORATÓRIO` e mais
+  seis grafias), detectado por expressão regular sobre o nome da coluna. O
+  número de campo é a reserva. Medido no acervo inteiro: o laboratório casa
+  99,98% das linhas; o campo, 97,80%, e se repete no shape em 119 pacotes.
+- **Saída:** um ponto por **linha da planilha**, com os atributos do shape
+  seguidos dos resultados. A amostra analisada por mais de um método vira mais
+  de um ponto no mesmo lugar, com `ABERTURA` e `LEITURA` dizendo qual é qual —
+  o mesmo elemento dá valores diferentes por método em 516 abas.
+- **Transparência:** o diálogo mostra a coluna usada e quantas linhas casaram;
+  o que não casa fica de fora e é contado. A coluna `juncao_por` registra como
+  cada linha achou a sua amostra.
+- **Arquivos:** GeoPackage ao lado da planilha. Planilha e shape originais não
+  são alterados. Roda em segundo plano, com barra de progresso.
+
 ### Máscara de transparência nos GeoTIFF de geofísica
 
 Acrescenta banda alfa aos GeoTIFF RGB dos levantamentos aerogeofísicos, que são
@@ -165,6 +185,8 @@ acervo_cprm/
 ├── dialogo_xyz.py        o que converter, e por que o plugin leu assim
 ├── baixador.py           QgsTask: download, verificação, extração
 ├── tarefa_xyz.py         QgsTask: conversão do XYZ, com progresso
+├── tarefa_tabelas.py     QgsTask: conversão das planilhas de geoquímica
+├── geoquimica.py         junta a planilha de análises ao shape das amostras
 ├── xyz.py                o leitor de XYZ: dialetos, coordenada, CRS
 ├── alfa.py               tira a moldura branca dos GeoTIFF da geofísica
 ├── pacote.py             descompactação, inspeção, adição ao projeto
@@ -179,8 +201,8 @@ acervo_cprm/
     └── projetos.csv.gz         9 KB, 376 projetos aerogeofísicos
 ```
 
-`catalogo.py`, `folhas.py`, `municipios.py`, `projetos.py`, `xyz.py` e a maior
-parte de `pacote.py` **não importam Qt**, então rodam em teste puro. Os diálogos
+`catalogo.py`, `folhas.py`, `municipios.py`, `projetos.py`, `xyz.py`,
+`geoquimica.py` e a maior parte de `pacote.py` **não importam Qt**, então rodam em teste puro. Os diálogos
 e o painel são só apresentação.
 
 Decisões que valem registro:
@@ -230,12 +252,13 @@ $q = "C:\Program Files\QGIS 4.0.1\bin\python-qgis.bat"
 & $q testes\test_plugin.py --sem-rede   # sem tocar a rede
 & $q testes\test_xyz.py                 # o leitor de XYZ aerogeofísico
 & $q testes\test_alfa.py                # a banda alfa dos GeoTIFF
+& $q testes\test_geoquimica.py          # a junção das análises ao shape
 & $q testes\test_carga.py               # o plugin com interface de verdade
 ```
 
-São **281 testes** — 78 de lógica, 53 do leitor de XYZ, 27 da malha do IBGE, 19
-dos municípios, 10 dos projetos, 20 da banda alfa e 74 com interface de verdade
-—, rodando dentro do QGIS e não contra dublês: é o único jeito de pegar enum
+São **326 testes** — 78 de lógica, 53 do leitor de XYZ, 34 da junção de
+geoquímica, 27 da malha do IBGE, 19 dos municípios, 10 dos projetos, 20 da banda
+alfa e 85 com interface de verdade —, rodando dentro do QGIS e não contra dublês: é o único jeito de pegar enum
 renomeado no PyQt6 ou sinal que não existe mais.
 
 `test_xyz.py` usa recortes reais dos arquivos do SGB. Quase todo teste ali trava

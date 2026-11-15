@@ -19,7 +19,7 @@ from .catalogo import bytes_legivel
 from .config import (EXTENSOES_VETORIAIS, EXTENSOES_RASTER, EXTENSOES_NUVEM,
                      EXTENSOES_TABELA, EXTENSOES_SO_DOWNLOAD,
                      COLUNAS_LATITUDE, COLUNAS_LONGITUDE,
-                     SUFIXO_PONTOS)
+                     SUFIXO_PONTOS, SUFIXO_ANALISES)
 
 
 # ─── Caminhos longos no Windows ──────────────────────────────────────────────
@@ -201,7 +201,7 @@ class CamadaEncontrada:
 
     __slots__ = ("caminho", "nome", "subpasta", "especie", "geometria",
                  "feicoes", "dimensoes", "bandas", "crs", "codificacao",
-                 "coordenadas", "aba", "erro")
+                 "coordenadas", "aba", "juncao", "erro")
 
     def __init__(self, caminho: Path, raiz: Path, especie: str = "vetor"):
         self.caminho = Path(caminho)
@@ -217,6 +217,7 @@ class CamadaEncontrada:
         self.codificacao = ""
         self.coordenadas = None      # (campo_lat, campo_lon), se a tabela tiver
         self.aba = None              # nome da aba, em planilha com varias
+        self.juncao = None           # geoquimica.Plano, se casa com um shape
         self.erro = ""
 
     @property
@@ -241,6 +242,8 @@ class CamadaEncontrada:
             base = "Tabela"
             if self.coordenadas:
                 base += f" ({self.coordenadas[0]}/{self.coordenadas[1]})"
+            elif self.juncao:
+                base += f" — casa com o shape ({self.juncao.resumo})"
             return base
         if self.especie == "nuvem":
             return "Nuvem de pontos"
@@ -345,7 +348,7 @@ def listar_arquivos(raiz: Path) -> list:
             continue
         caminho = sem_prefixo(caminho)
         ext = caminho.suffix.lower()
-        if caminho.name.endswith(SUFIXO_PONTOS):
+        if caminho.name.endswith((SUFIXO_PONTOS, SUFIXO_ANALISES)):
             # GeoPackage que o proprio plugin gerou de uma tabela. Listar de
             # novo mostraria a mesma amostragem duas vezes: a aba e os pontos
             # dela. A conversao e reofertada a partir da tabela.
@@ -402,7 +405,8 @@ def abrir_camada(item: "CamadaEncontrada"):
 CRS_PADRAO = "EPSG:4674"
 
 
-def criar_pontos(item, crs_authid: str = CRS_PADRAO, sobrescrever: bool = True):
+def criar_pontos(item, crs_authid: str = CRS_PADRAO, sobrescrever: bool = True,
+                 progresso=None, cancelado=None):
     """
     Espacializa uma tabela: grava <nome>_pontos.gpkg ao lado dela e devolve
     (caminho, gravadas, puladas).
@@ -430,6 +434,7 @@ def criar_pontos(item, crs_authid: str = CRS_PADRAO, sobrescrever: bool = True):
     campo_lat, campo_lon = item.coordenadas
     origem = saida = None
     gravadas = puladas = 0
+    interrompida = False
     try:
         origem = _abrir_planilha(item.caminho)
         if origem is None:
@@ -455,7 +460,15 @@ def criar_pontos(item, crs_authid: str = CRS_PADRAO, sobrescrever: bool = True):
         nomes = [definicao.GetFieldDefn(i).GetName()
                  for i in range(definicao.GetFieldCount())]
         alvo = camada.GetLayerDefn()
-        for feicao in entrada:
+        total = item.feicoes or 0
+        for n_lidas, feicao in enumerate(entrada, 1):
+            # A cada 500 linhas: avisa a barra e ouve o botao de cancelar.
+            if n_lidas % 500 == 0:
+                if progresso is not None:
+                    progresso(n_lidas, total)
+                if cancelado is not None and cancelado():
+                    interrompida = True
+                    break
             par = coordenada_valida(feicao.GetField(campo_lat),
                                     feicao.GetField(campo_lon))
             if par is None:
@@ -474,11 +487,14 @@ def criar_pontos(item, crs_authid: str = CRS_PADRAO, sobrescrever: bool = True):
         saida = None            # fecha e grava o GeoPackage
         origem = None           # solta a planilha na hora
 
-    if not gravadas:
+    if interrompida or not gravadas:
         try:
             os.remove(caminho_longo(destino))
         except OSError:
             pass
+        if interrompida:
+            from .geoquimica import Cancelado
+            raise Cancelado()
         raise ValueError("nenhuma linha tinha coordenada utilizavel")
     return destino, gravadas, puladas
 
@@ -719,7 +735,8 @@ def inspecionar(raiz: Path) -> list:
 
 
 def adicionar_ao_projeto(itens, nome_grupo: str, em_pontos: bool = False,
-                         crs_authid: str = CRS_PADRAO):
+                         crs_authid: str = CRS_PADRAO, juntar: bool = False,
+                         prontos: dict = None):
     """
     Adiciona as camadas num grupo com o nome do pacote, recolhido.
 
@@ -728,8 +745,17 @@ def adicionar_ao_projeto(itens, nome_grupo: str, em_pontos: bool = False,
 
     Vetores vao acima dos rasters: um GeoTIFF de geofisica adicionado por cima
     esconderia os lineamentos e o limite da folha.
+
+    Com `juntar`, a tabela que tem plano de juncao (`item.juncao`) entra como
+    camada de pontos, um por linha da planilha, na coordenada da amostra do
+    shape — ver geoquimica.py.
+
+    `prontos` e {id(item): caminho} das tabelas que a tarefa em segundo plano
+    ja converteu (tarefa_tabelas.py). Para essas, aqui so resta abrir o
+    GeoPackage — a conversao nao roda de novo na thread da interface.
     """
-    from qgis.core import QgsProject
+    from qgis.core import QgsProject, QgsVectorLayer
+    prontos = prontos or {}
 
     projeto = QgsProject.instance()
     grupo = projeto.layerTreeRoot().insertGroup(0, nome_grupo)
@@ -740,10 +766,22 @@ def adicionar_ao_projeto(itens, nome_grupo: str, em_pontos: bool = False,
                                              i.subpasta, i.nome))
     adicionadas, falhas = [], []
     for item in ordenados:
-        if (em_pontos and item.especie == "tabela" and item.coordenadas):
+        if id(item) in prontos:
+            camada = QgsVectorLayer(caminho_para_abrir(prontos[id(item)]),
+                                    item.nome, "ogr")
+        elif juntar and item.especie == "tabela" and item.juncao:
+            try:
+                from . import geoquimica
+                caminho, _gravadas, _fora = geoquimica.juntar(
+                    item.juncao, nome_camada=item.nome)
+                camada = QgsVectorLayer(caminho_para_abrir(caminho),
+                                        item.nome, "ogr")
+            except Exception:
+                # Juntar falhou: melhor a tabela crua do que nada.
+                camada = abrir_camada(item)
+        elif (em_pontos and item.especie == "tabela" and item.coordenadas):
             try:
                 caminho, _gravadas, _puladas = criar_pontos(item, crs_authid)
-                from qgis.core import QgsVectorLayer
                 camada = QgsVectorLayer(str(caminho), item.nome, "ogr")
             except Exception:
                 # Espacializar falhou: melhor a tabela crua do que nada.

@@ -298,6 +298,69 @@ class TesteCargaDoPlugin(unittest.TestCase):
         formatos = {d.arvore.topLevelItem(i).text(coluna) for i in range(4)}
         self.assertEqual(formatos, {".shp", ".xlsx", ".pdf", ".copc.laz"})
 
+    def test_o_resumo_do_dialogo_conta_as_tabelas(self):
+        """
+        Relatado no uso: num pacote so de planilhas (Gurupi, seis abas) o
+        cabecalho dizia "6 arquivos no pacote —" e parava ali. O resumo
+        contava vetor, raster e nuvem, e esquecia a tabela.
+        """
+        from qgis.PyQt.QtWidgets import QLabel
+        from acervo_cprm.dialogo_camadas import DialogoCamadas
+        from acervo_cprm.pacote import CamadaEncontrada
+        raiz = Path("C:/fake")
+        itens = []
+        for aba in ("Solo", "Rocha"):
+            it = CamadaEncontrada(raiz / "Gurupi.xlsx", raiz, "tabela")
+            it.aba, it.feicoes = aba, 10
+            itens.append(it)
+        d = DialogoCamadas(itens, "Gurupi (1977)")
+        cabecalho = d.findChildren(QLabel)[0].text()
+        self.assertIn("2 tabelas", cabecalho)
+        self.assertFalse(cabecalho.rstrip().endswith("—"), cabecalho)
+
+    def _itens_com_juncao(self):
+        from acervo_cprm import geoquimica
+        from acervo_cprm.pacote import CamadaEncontrada
+        raiz = Path("C:/fake")
+        shape = CamadaEncontrada(raiz / "Biguacu.shp", raiz)
+        shape.geometria, shape.feicoes, shape.crs = "Point", 495, "EPSG:4674"
+        tabela = CamadaEncontrada(raiz / "Biguaçu - Rocha.xlsx", raiz, "tabela")
+        tabela.feicoes = 184
+        plano = geoquimica.Plano(tabela.caminho, None, shape.caminho)
+        plano.col_lab_tabela, plano.col_campo_tabela = "NUM_LAB", "NUM_CAMPO"
+        plano.linhas = 184
+        plano.por[geoquimica.POR_LAB] = 180
+        plano.fora[geoquimica.SEM_PAR] = 4
+        tabela.juncao = plano
+        return [shape, tabela]
+
+    def test_dialogo_oferece_juntar_as_analises_ao_shape(self):
+        """
+        205 dos 337 pacotes de geoquimica trazem o shape das amostras e, a
+        parte, a planilha com as concentracoes, sem coordenada. O dialogo
+        oferece a juncao dizendo a chave e quantas linhas casam — e uma
+        leitura nossa do pacote, e precisa estar a vista.
+        """
+        from acervo_cprm.dialogo_camadas import DialogoCamadas
+        d = DialogoCamadas(self._itens_com_juncao(), "Biguaçu (1987)")
+        self.assertIsNotNone(d.juntar)
+        self.assertTrue(d.juntar_analises, "tinha que vir marcada")
+        texto = d.juntar.text()
+        self.assertIn("NUM_LAB", texto)
+        self.assertIn("180 de 184", texto)
+        # o que ficou de fora esta no tooltip, nao escondido
+        self.assertIn("ficam de fora", d.juntar.toolTip())
+        d.juntar.setChecked(False)
+        self.assertFalse(d.juntar_analises)
+
+    def test_dialogo_sem_juncao_nao_mostra_a_opcao(self):
+        from acervo_cprm.dialogo_camadas import DialogoCamadas
+        itens = self._itens_com_juncao()
+        itens[1].juncao = None
+        d = DialogoCamadas(itens, "Pacote sem o que juntar")
+        self.assertIsNone(d.juntar)
+        self.assertFalse(d.juntar_analises)
+
     def _painel_com_dialogo_falso(self, aceitar: bool):
         """
         Troca o DialogoDownload por um dublê.
@@ -1000,6 +1063,104 @@ class TesteBarraDoDownload(unittest.TestCase):
             t.cancel()
         self.painel._apos_falhar("cancelado", self.camada)
         self.assertEqual(self.iface.messageBar().widgets, [])
+
+
+class TesteBarraDasTabelas(unittest.TestCase):
+    """
+    A conversao das planilhas de geoquimica tambem tem barra.
+
+    Pedido no uso: a juncao com o shape e a conversao em pontos rodavam na
+    thread da interface, sem barra nem botao de cancelar — o mesmo problema
+    que o download e a conversao de XYZ ja tinham resolvido.
+    """
+
+    def setUp(self):
+        sys.path.insert(0, str(Path(__file__).resolve().parent))
+        from test_geoquimica import criar_pacote
+        from acervo_cprm import pacote, geoquimica
+        self.janela = QMainWindow()
+        self.iface = IfaceFalso(self.janela)
+        self.painel = PainelAcervo(self.iface)
+        self.painel._iniciar_tarefa = lambda tarefa: None   # roda a mao
+        self.tmp = Path(tempfile.mkdtemp(prefix="tab_"))
+        criar_pacote(self.tmp)
+        self.itens = pacote.inspecionar(self.tmp)
+        geoquimica.planejar_pacote(self.itens)
+
+    def tearDown(self):
+        from qgis.core import QgsProject
+        QgsProject.instance().clear()
+        self.painel.deleteLater()
+        self.janela.deleteLater()
+        shutil.rmtree(self.tmp, ignore_errors=True)
+
+    def _converter(self, itens=None, juntar=True):
+        return self.painel._converter_e_adicionar(
+            itens or self.itens, "Biguaçu (1987)", em_pontos=True,
+            crs_authid="EPSG:4674", juntar=juntar)
+
+    def test_abre_a_barra_e_nao_adiciona_antes_da_hora(self):
+        from qgis.core import QgsProject
+        tarefa = self._converter()
+        self.assertIsNotNone(tarefa)
+        self.assertEqual(len(self.iface.messageBar().widgets), 1)
+        self.assertEqual(QgsProject.instance().mapLayers(), {},
+                         "adicionou antes de a conversão terminar")
+
+    def test_a_barra_diz_qual_planilha(self):
+        from qgis.PyQt.QtWidgets import QLabel
+        tarefa = self._converter()
+        textos = []
+        tarefa.andamento.connect(lambda t, _n: textos.append(t))
+        self.assertTrue(tarefa.run(), tarefa.erro)
+        self.assertTrue(any("juntando ao shape" in t for t in textos), textos)
+        item = self.iface.messageBar().widgets[0]
+        rotulos = [r.text() for r in item.findChildren(QLabel)]
+        self.assertTrue(any("juntando ao shape" in r for r in rotulos), rotulos)
+
+    def test_ao_terminar_as_camadas_entram_como_pontos(self):
+        from qgis.core import QgsProject, QgsWkbTypes
+        tarefa = self._converter()
+        self.assertTrue(tarefa.run(), tarefa.erro)
+        tarefa.finished(True)
+        self.assertEqual(self.iface.messageBar().widgets, [], "a barra ficou")
+        camadas = list(QgsProject.instance().mapLayers().values())
+        juntada = [c for c in camadas if c.featureCount() == 4]
+        self.assertEqual(len(juntada), 1, [c.name() for c in camadas])
+        self.assertEqual(juntada[0].geometryType(),
+                         QgsWkbTypes.GeometryType.PointGeometry)
+
+    def test_sem_tabela_para_converter_adiciona_direto(self):
+        from qgis.core import QgsProject
+        so_o_shape = [i for i in self.itens if i.especie == "vetor"]
+        self.assertIsNone(self._converter(so_o_shape))
+        self.assertEqual(self.iface.messageBar().widgets, [])
+        self.assertEqual(len(QgsProject.instance().mapLayers()), 1)
+
+    def test_cancelar_nao_adiciona_nada(self):
+        from qgis.core import QgsProject
+        self._converter()
+        self.painel._apos_falhar_tabelas("cancelado")
+        self.assertEqual(self.iface.messageBar().widgets, [])
+        self.assertEqual(QgsProject.instance().mapLayers(), {})
+        self.assertTrue(any("cancelada" in m[1].lower()
+                            for m in self.iface.messageBar().mensagens))
+
+    def test_os_originais_ficam_e_a_saida_e_geopackage(self):
+        """
+        Pedido no uso: a pasta tem que guardar os arquivos originais E os
+        criados. A conversao nunca apaga nem altera a planilha ou o shape;
+        grava um GeoPackage ao lado.
+        """
+        antes = {p.name: p.stat().st_size for p in self.tmp.iterdir()}
+        tarefa = self._converter()
+        self.assertTrue(tarefa.run(), tarefa.erro)
+        depois = {p.name: p.stat().st_size for p in self.tmp.iterdir()}
+        for nome, tamanho in antes.items():
+            self.assertEqual(depois.get(nome), tamanho, nome)
+        criados = sorted(set(depois) - set(antes))
+        self.assertTrue(criados, "nada foi criado")
+        self.assertTrue(all(n.endswith(".gpkg") for n in criados), criados)
 
 
 class TesteBarraDeConversao(unittest.TestCase):
