@@ -1,5 +1,5 @@
 [general]
-name=Acervo SIG - CPRM
+name=Acervo SIG - CPRM/SGB
 qgisMinimumVersion=4.0
 description=Busque, baixe e abra no QGIS o acervo de dados geologicos do Servico Geologico do Brasil (SGB/CPRM), sem sair do projeto.
 about=O acervo GEOSGB dentro do QGIS: 4.719 camadas e 643 GB de mapas geologicos, aerogeofisica, geoquimica, LiDAR e ortofotos.

@@ -255,6 +255,49 @@ class TesteCargaDoPlugin(unittest.TestCase):
         d._confirmar()
         self.assertEqual({c.nome for c in d.selecionadas}, {"litologia", "falha"})
 
+    def test_dialogo_de_camadas_deixa_arrastar_as_colunas(self):
+        """
+        Relatado no uso: o nome "Folha Sumé - Geoquimica Sediment…" aparecia
+        cortado e nao havia como alargar a coluna. Stretch e ResizeToContents
+        travam a divisa; so Interactive deixa o usuario arrastar.
+        """
+        from acervo_cprm.dialogo_camadas import DialogoCamadas
+        from acervo_cprm.pacote import CamadaEncontrada
+        from qgis.PyQt.QtWidgets import QHeaderView
+
+        raiz = Path("C:/fake")
+        longo = CamadaEncontrada(raiz / "Folha_Sume.xlsx", raiz, "tabela")
+        longo.nome = "Folha Sumé — Geoquimica Sedimento de Corrente " + "x" * 80
+        longo.feicoes = 1109
+        d = DialogoCamadas([longo], "Pacote de teste")
+        cab = d.arvore.header()
+        for c in range(d.arvore.columnCount()):
+            self.assertEqual(cab.sectionResizeMode(c),
+                             QHeaderView.ResizeMode.Interactive, c)
+        # a largura inicial tem teto, e o usuario passa dele arrastando
+        self.assertLessEqual(d.arvore.columnWidth(0),
+                             d.LARGURA_MAXIMA_DO_NOME)
+        cab.resizeSection(0, 900)
+        self.assertEqual(d.arvore.columnWidth(0), 900)
+        # e o nome inteiro esta no tooltip
+        self.assertIn(longo.nome, d.arvore.topLevelItem(0).toolTip(0))
+
+    def test_dialogo_de_camadas_mostra_o_formato_do_arquivo(self):
+        from acervo_cprm.dialogo_camadas import DialogoCamadas
+        from acervo_cprm.pacote import CamadaEncontrada
+
+        raiz = Path("C:/fake")
+        itens = [CamadaEncontrada(raiz / "Folha_Sume_PLGB.SHP", raiz),
+                 CamadaEncontrada(raiz / "Folha Sume.xlsx", raiz, "tabela"),
+                 CamadaEncontrada(raiz / "LEIA_ME.pdf", raiz, "arquivo"),
+                 CamadaEncontrada(raiz / "nuvem.copc.laz", raiz, "nuvem")]
+        d = DialogoCamadas(itens, "Pacote de teste")
+        rotulos = [d.arvore.headerItem().text(c)
+                   for c in range(d.arvore.columnCount())]
+        coluna = rotulos.index("Formato")
+        formatos = {d.arvore.topLevelItem(i).text(coluna) for i in range(4)}
+        self.assertEqual(formatos, {".shp", ".xlsx", ".pdf", ".copc.laz"})
+
     def _painel_com_dialogo_falso(self, aceitar: bool):
         """
         Troca o DialogoDownload por um dublê.

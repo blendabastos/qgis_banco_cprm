@@ -14,7 +14,7 @@ from qgis.PyQt.QtWidgets import QAction
 
 from .painel import PainelAcervo
 
-MENU = "&Acervo SIG - CPRM"
+MENU = "&Acervo SIG - CPRM/SGB"
 
 
 class PluginAcervoCPRM:
@@ -26,7 +26,7 @@ class PluginAcervoCPRM:
 
     def initGui(self):
         icone = Path(__file__).resolve().parent / "icone.svg"
-        self.acao = QAction(QIcon(str(icone)), "Acervo SIG - CPRM",
+        self.acao = QAction(QIcon(str(icone)), "Acervo SIG - CPRM/SGB",
                             self.iface.mainWindow())
         self.acao.setCheckable(True)
         self.acao.setStatusTip("Baixar camadas vetoriais do acervo GEOSGB")

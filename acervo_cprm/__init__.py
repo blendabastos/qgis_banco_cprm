@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-Acervo SIG - CPRM: baixa camadas vetoriais do portal GEOSGB direto no QGIS.
+Acervo SIG - CPRM/SGB: baixa camadas vetoriais do portal GEOSGB direto no QGIS.
 """
 
 

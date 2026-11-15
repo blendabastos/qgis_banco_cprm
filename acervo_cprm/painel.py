@@ -30,7 +30,7 @@ ATRASO_BUSCA_MS = 180
 class PainelAcervo(QDockWidget):
 
     def __init__(self, iface, parent=None):
-        super().__init__("Acervo SIG — CPRM", parent)
+        super().__init__("Acervo SIG — CPRM/SGB", parent)
         self.iface = iface
         self.setObjectName("PainelAcervoCPRM")
         self.camadas = []

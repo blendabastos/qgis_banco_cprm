@@ -816,23 +816,28 @@ class TesteCaminhoLongo(unittest.TestCase):
         pasta = base
         while len(str(pasta)) < alvo_chars - 60:
             pasta = pasta / ("nivel_" + "x" * 40)
-        pasta.mkdir(parents=True, exist_ok=True)
+        # Com o prefixo, como o plugin faz. O `Path.mkdir` cru funcionava no
+        # Python do QGIS 4.0.1 e levanta FileNotFoundError no do 4.2.2 — a
+        # preparacao do teste quebrava antes de exercitar o plugin.
+        pacote.criar_pasta(pasta)
         return pasta
 
     def test_varredura_acha_arquivo_em_caminho_longo(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            raiz = Path(tmp)
-            funda = self._pasta_funda(raiz)
-            alvo = funda / ("amostras_" + "y" * 30 + ".shp")
-            with open(pacote.caminho_longo(alvo), "wb") as f:
-                f.write(b"x")
-            self.assertGreater(len(str(alvo)), 260,
-                               "o teste precisa de um caminho longo de verdade")
+        import shutil
+        raiz = Path(tempfile.mkdtemp())
+        self.addCleanup(shutil.rmtree, pacote.caminho_longo(raiz),
+                        ignore_errors=True)
+        funda = self._pasta_funda(raiz)
+        alvo = funda / ("amostras_" + "y" * 30 + ".shp")
+        with open(pacote.caminho_longo(alvo), "wb") as f:
+            f.write(b"x")
+        self.assertGreater(len(str(alvo)), 260,
+                           "o teste precisa de um caminho longo de verdade")
 
-            achados = pacote.listar_arquivos(raiz)
-            self.assertEqual(len(achados), 1,
-                             "a varredura perdeu o arquivo longo")
-            self.assertEqual(achados[0][0].name, alvo.name)
+        achados = pacote.listar_arquivos(raiz)
+        self.assertEqual(len(achados), 1,
+                         "a varredura perdeu o arquivo longo")
+        self.assertEqual(achados[0][0].name, alvo.name)
 
     def test_caminho_devolvido_nao_carrega_o_prefixo(self):
         """O prefixo e detalhe interno; nao pode vazar para o projeto."""

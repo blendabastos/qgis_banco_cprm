@@ -1,4 +1,4 @@
-# Acervo SIG — CPRM
+# Acervo SIG — CPRM/SGB
 
 Plugin de QGIS para baixar as camadas do acervo do Serviço Geológico do Brasil
 (SGB/CPRM) publicadas no portal
@@ -29,7 +29,7 @@ python empacotar.py --instalar
 
 Gera `dist/acervo_cprm-<versão>.zip` e copia para o perfil do QGIS 4. Depois, no
 QGIS: **Plugins → Manage and Install Plugins → Installed**, e marque
-*Acervo SIG - CPRM*.
+*Acervo SIG - CPRM/SGB*.
 
 Em outra máquina, use o ZIP em **Install from ZIP**.
 

@@ -112,7 +112,7 @@ def main():
         destino = instalar(args.perfil)
         print(f"instalado em: {destino}")
         print("\nNo QGIS: Complementos > Gerenciar e Instalar Complementos >")
-        print("  Instalados > marque 'Acervo SIG - CPRM'")
+        print("  Instalados > marque 'Acervo SIG - CPRM/SGB'")
         print("  (se ja estava carregado, use o plugin Plugin Reloader)")
 
 
