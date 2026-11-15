@@ -452,7 +452,9 @@ def planejar_pacote(itens) -> int:
             try:
                 indice, col_campo, col_lab = indexar_shape(item.caminho)
             except Exception:                           # noqa: BLE001
-                continue
+                # Shape que nao abre nao serve de base para a juncao; as
+                # tabelas do pacote seguem pelo caminho sem juncao.
+                indice = None
             if indice is not None and len(indice):
                 shapes.append((item.caminho, indice, (col_campo, col_lab)))
     if not shapes:
