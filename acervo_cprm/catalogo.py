@@ -10,6 +10,7 @@ sem subir interface. O painel consome `Camada` e `No`; a origem dos dados
 import csv
 import gzip
 import io
+import re
 import unicodedata
 import zlib
 from pathlib import Path
@@ -50,6 +51,27 @@ def bytes_legivel(n) -> str:
     return f"{n} B"
 
 
+#: O que o titulo anuncia, e o tipo do acervo que corresponde.
+_ANUNCIADOS = (
+    (re.compile(r"\bvetores\b", re.I), "SIG (Vetores)"),
+    (re.compile(r"\bkm[lz]\b", re.I), "KML"),
+    (re.compile(r"\bgeotif", re.I), "Geofísica-Geotiff"),
+    (re.compile(r"\bxyz\b", re.I), "Geofísica-XYZ"),
+)
+
+
+def tipos_de(tipo: str, titulo: str) -> frozenset:
+    """
+    Todos os tipos por que se pode procurar este pacote.
+
+    O SGB da UM tipo a cada pacote, mas 575 deles sao mistos: "Base (Vetores,
+    Kmz e Geotif)" vem como vetor, e o filtro de Geotiff escondia as Cartas de
+    Anomalias de todas as regioes menos o Norte do Mato Grosso.
+    """
+    return frozenset([tipo] + [t for regra, t in _ANUNCIADOS
+                               if regra.search(titulo)])
+
+
 class Camada:
     """Uma linha do catalogo: um pacote SIG baixavel."""
 
@@ -60,7 +82,7 @@ class Camada:
     # reprocessada a cada filtragem, que e justamente o caso mais caro.
     __slots__ = ("id", "titulo", "pastas", "tipo", "nome_arquivo",
                  "formato", "tamanho_bytes", "link", "origem", "_busca",
-                 "_caixa", "pasta_ambigua")
+                 "_caixa", "pasta_ambigua", "tipos")
 
     def __init__(self, linha: dict):
         self.id = (linha.get("id") or "").strip()
@@ -69,6 +91,7 @@ class Camada:
             p for p in (linha.get(f"nivel_{i}") for i in range(1, 5))
             if p and p.strip())
         self.tipo = (linha.get("tipo") or "").strip()
+        self.tipos = tipos_de(self.tipo, self.titulo)
         self.nome_arquivo = (linha.get("nome_arquivo") or "").strip()
         self.formato = (linha.get("formato") or "").strip()
         try:
@@ -99,9 +122,7 @@ class Camada:
 # Primeiro truncar, so depois limpar as pontas. Na ordem inversa sobra espaco
 # no fim do nome, e o Explorer nao abre nem apaga pastas assim.
 
-import re as _re
-
-_INVALIDOS = _re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+_INVALIDOS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
 _RESERVADOS = {"CON", "PRN", "AUX", "NUL",
                *(f"COM{i}" for i in range(1, 10)),
                *(f"LPT{i}" for i in range(1, 10))}
@@ -224,7 +245,7 @@ def filtrar(camadas, termo: str = "", tipos=None):
     termo = sem_acento(termo.strip())
     resultado = []
     for cam in camadas:
-        if tipos and cam.tipo not in tipos:
+        if tipos and cam.tipos.isdisjoint(tipos):
             continue
         if termo and not cam.casa(termo):
             continue

@@ -443,6 +443,96 @@ class TesteRar(Base):
         self.assertEqual(pacote.rar_guardado(t.pasta_extraida), "")
 
 
+class TesteArquivoDentroDoArquivo(Base):
+    """Tapajos, Carajas e Sudeste do Amazonas: quatro ZIP e um PDF."""
+
+    DENTRO = {"F/GEOTIFF.zip": _zip({"mapa.tif": b"t" * 99}),
+              "F/SHAPEFILE.zip": _zip({"a.shp": b"s" * 99}),
+              "F/LEIA-ME.pdf": b"%PDF-1.4" + b"p" * 99}
+    PRONTO = ["F/GEOTIFF/mapa.tif", "F/LEIA-ME.pdf", "F/SHAPEFILE/a.shp"]
+
+    def test_extrai_os_de_dentro(self):
+        c = self.camada(dados=_zip(self.DENTRO))
+        t = self.tarefa(c)
+        self.assertTrue(t.run(), t.mensagem)
+        self.assertEqual(self.arquivos(c), self.PRONTO)
+
+    def test_pasta_ja_baixada_e_completada_sem_rede(self):
+        c = self.camada(dados=_zip(self.DENTRO))
+        self.pasta_antiga(c, self.DENTRO)
+        self.assertTrue(self.baixado(c))
+        self.assertTrue(baixador.falta_extrair(c, self.destino))
+        t = self.tarefa(c)
+        with mock.patch.object(t, "_baixar", side_effect=AssertionError):
+            self.assertTrue(t.run(), t.mensagem)
+        self.assertEqual(self.arquivos(c), self.PRONTO)
+        self.assertFalse(baixador.falta_extrair(c, self.destino))
+
+    def test_o_pacote_guardado_nao_e_extraido_de_novo(self):
+        self.manter_zip = True
+        c = self.camada(dados=_zip(self.DENTRO))
+        self.assertTrue(self.tarefa(c).run())
+        esperado = self.PRONTO + ["pacote.zip"]
+        self.assertEqual(self.arquivos(c), esperado)
+        self.assertFalse(baixador.falta_extrair(c, self.destino))
+        self.assertTrue(self.tarefa(c).run())
+        self.assertEqual(self.arquivos(c), esperado)
+
+    def test_nome_ja_tomado(self):
+        """Fernando de Noronha traz FDN.tif e FDN.tif.zip lado a lado."""
+        c = self.camada(dados=_zip({
+            "FDN.tif": b"fora" * 9, "FDN.tif.zip": _zip({"FDN.tif": b"x"})}))
+        self.assertTrue(self.tarefa(c).run())
+        self.assertEqual(self.arquivos(c), ["FDN.tif", "FDN.tif (2)/FDN.tif"])
+
+    def test_planilha_e_kmz_nao_sao_abertos(self):
+        c = self.camada(dados=_zip({"a.kmz": _zip(), "b.xlsx": _zip()}))
+        self.assertTrue(self.tarefa(c).run())
+        self.assertEqual(self.arquivos(c), ["a.kmz", "b.xlsx"])
+
+    def test_um_corrompido_nao_impede_os_outros(self):
+        ruim = bytearray(_zip({"x.tif": b"x" * 500}))
+        ruim[100] ^= 0xff
+        c = self.camada(dados=_zip(dict(self.DENTRO, **{
+            "F/A.zip": bytes(ruim)})))
+        t = self.tarefa(c)
+        self.assertTrue(t.run(), t.mensagem)
+        self.assertEqual(self.arquivos(c), ["F/A.zip"] + self.PRONTO)
+
+    def test_fechou_no_meio(self):
+        c = self.camada(dados=_zip(self.DENTRO))
+        pasta = self.pasta_antiga(c, self.DENTRO)
+        with mock.patch.object(pacote.os, "replace", side_effect=Fechou):
+            self.assertRaises(Fechou, self.tarefa(c).run)
+        self.assertTrue((pasta / "F/GEOTIFF.zip").exists())
+        self.assertTrue(self.tarefa(c).run())
+        self.assertEqual(self.arquivos(c), self.PRONTO)
+
+    def test_nao_escreve_fora_da_pasta(self):
+        c = self.camada(dados=_zip({
+            "a.zip": _zip({"../../../fora.txt": b"x" * 9})}))
+        self.assertTrue(self.tarefa(c).run())
+        self.assertEqual(self.arquivos(c), ["a/fora.txt"])
+
+    def test_rar_dentro(self):
+        if not _le_rar():
+            self.skipTest("este GDAL nao le RAR")
+        c = self.camada(dados=_zip({"1091/1100.rar": _rar5()}))
+        self.assertTrue(self.tarefa(c).run())
+        self.assertEqual(self.arquivos(c), [
+            "1091/1100/SIG/a.shp", "1091/1100/SIG/b.shp",
+            "1091/1100/leiame.txt"])
+
+    def test_o_dialogo_oferece_adicionar(self):
+        """So o PDF aparecia, e o dialogo dizia que nada abria no QGIS."""
+        from acervo_cprm.dialogo_download import DialogoDownload
+        c = self.camada(dados=_zip(self.DENTRO))
+        pasta = self.pasta_antiga(c, self.DENTRO)
+        d = DialogoDownload(c, self.destino, pasta)
+        self.assertTrue(d.ja_em_disco)
+        self.assertNotEqual(d.abriveis, 0)
+
+
 class TesteUsuarioMexeNaPasta(Base):
     def test_apagar_um_arquivo_nao_muda_nada(self):
         c = self.camada()

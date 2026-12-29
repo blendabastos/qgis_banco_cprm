@@ -1168,6 +1168,17 @@ SUFIXO_AQUISICAO = "_aquisicao"
 FORMATOS_SAIDA = {"Parquet": ".parquet", "GPKG": ".gpkg"}
 
 
+def formatos_disponiveis():
+    """
+    Os formatos que o GDAL deste QGIS sabe gravar, o preferido primeiro.
+
+    O driver Parquet e opcional no GDAL: o QGIS para Windows o traz, varias
+    distribuicoes Linux nao. O GeoPackage vem em todas.
+    """
+    from osgeo import ogr
+    return [f for f in FORMATOS_SAIDA if ogr.GetDriverByName(f) is not None]
+
+
 def caminho_de_saida(origem, formato="Parquet"):
     """Onde a tabela de pontos de `origem` e gravada, naquele formato."""
     from pathlib import Path

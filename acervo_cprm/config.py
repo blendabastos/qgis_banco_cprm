@@ -41,17 +41,6 @@ TIPOS_INCLUIDOS = (
     "Geoquímica-CSV",
 )
 
-#: Destes o plugin baixa, mas nao ha o que adicionar ao projeto.
-#:
-#: "Mapa" saiu daqui: a carta georreferenciada abre como raster, entao ela
-#: passa pelo dialogo de camadas como qualquer outro pacote. A carta sem
-#: georreferencia aparece la listada e desabilitada, o que e a informacao que
-#: o usuario precisa — melhor do que um dialogo que nao aparece.
-TIPOS_SO_DOWNLOAD = ("Geofísica-XYZ",)
-
-#: Destes o QGIS abre alguma coisa como camada.
-TIPOS_ABRIVEIS = tuple(t for t in TIPOS_INCLUIDOS if t not in TIPOS_SO_DOWNLOAD)
-
 #: Extensoes que o plugin adiciona como camada vetorial.
 #:
 #: `.parquet` esta aqui porque e o que o proprio plugin grava ao converter os
@@ -138,6 +127,18 @@ ROTULO_TIPO = {
     "Geoquímica-XLSX": "Geoquímica — planilha",
     "Geoquímica-CSV": "Geoquímica — CSV",
 }
+
+
+#: O seletor do painel: a extensao que se procura, e os tipos que a trazem.
+FILTRO_POR_EXTENSAO = (
+    ("SHP", ("SIG (Vetores)",)),
+    ("KML / KMZ", ("KML",)),
+    ("GeoTIFF", ("Geofísica-Geotiff",)),
+    ("XYZ", ("Geofísica-XYZ",)),
+    ("LAS", ("Nuvem de pontos (LiDAR)",)),
+    ("JP2", ("Ortofoto/raster",)),
+    ("XLSX / CSV", ("Geoquímica-XLSX", "Geoquímica-CSV")),
+)
 
 
 def rotulo(tipo: str) -> str:

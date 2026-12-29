@@ -45,9 +45,9 @@ class DialogoXyz(QDialog):
 
     #: O GeoParquet e o padrao por medida, nao por moda. Convertendo o
     #: 1117_MagLine.XYZ, de 1,79 GB: 460 MB em Parquet contra 2,61 GB em
-    #: GeoPackage — 5,7 vezes menor, no mesmo tempo de escrita. O QGIS 4 abre
-    #: os dois nativamente. O GeoPackage fica na lista porque e o que o ArcGIS
-    #: e o QGIS 3 leem.
+    #: GeoPackage — 5,7 vezes menor, no mesmo tempo de escrita. O GeoPackage
+    #: fica na lista porque e o que o ArcGIS le, e e o padrao no QGIS que veio
+    #: sem o driver Parquet: a tela so oferece o que da para gravar.
     FORMATOS = (("GeoParquet (menor)", "Parquet"),
                 ("GeoPackage (mais compatível)", "GPKG"))
 
@@ -60,7 +60,9 @@ class DialogoXyz(QDialog):
         self.esquemas = list(esquemas)
         self.pasta = Path(pasta)
         self.escolhidos = []
-        self.formato = "Parquet"
+        disponiveis = xyz.formatos_disponiveis()
+        self.formatos = [f for f in self.FORMATOS if f[1] in disponiveis]
+        self.formato = self.formatos[0][1] if self.formatos else "GPKG"
         self.apagar_origem = False
         self._seletores = {}
         self.setWindowTitle("Converter XYZ em tabela de pontos")
@@ -125,7 +127,7 @@ class DialogoXyz(QDialog):
         linha_formato = QHBoxLayout()
         linha_formato.addWidget(QLabel("Formato de saída:"))
         self.combo_formato = QComboBox()
-        for rotulo, _ in self.FORMATOS:
+        for rotulo, _ in self.formatos:
             self.combo_formato.addItem(rotulo)
         self.combo_formato.currentIndexChanged.connect(self._formato_mudou)
         linha_formato.addWidget(self.combo_formato)
@@ -253,7 +255,7 @@ class DialogoXyz(QDialog):
             item.setCheckState(0, alvo)
 
     def _formato_mudou(self, indice):
-        _, self.formato = self.FORMATOS[indice]
+        _, self.formato = self.formatos[indice]
 
     def _texto_apagar(self):
         """

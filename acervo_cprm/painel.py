@@ -18,7 +18,7 @@ from . import folhas
 from . import municipios
 from . import config, pacote
 from .baixador import (TarefaBaixar, caminhos_do_pacote, esta_baixado,
-                       registrar)
+                       falta_extrair, registrar)
 from .dialogo_camadas import DialogoCamadas
 from .dialogo_download import DialogoDownload
 from .dialogo_xyz import DialogoXyz
@@ -68,18 +68,10 @@ class PainelAcervo(QDockWidget):
         # sai do monitor. Ver `test_tudo_cabe_numa_doca_curta`.
         linha = QHBoxLayout()
         self.filtro_tipo = QComboBox()
-        # Os rotulos vem de `config.rotulo`; os valores, do catalogo. O nome
-        # que o SGB usa nem sempre serve de rotulo: "SIG (Vetores)" sugere que
-        # o resto nao e SIG, e raster tambem e.
+        # O rotulo e so a extensao; o valor e o tipo do catalogo.
         self.filtro_tipo.addItem("Todos os tipos", None)
-        for tipo in ("SIG (Vetores)", "KML", "Geofísica-Geotiff",
-                     "Geofísica-XYZ"):
-            self.filtro_tipo.addItem(config.rotulo(tipo), (tipo,))
-        self.filtro_tipo.addItem("LiDAR e ortofoto",
-                                 ("Nuvem de pontos (LiDAR)", "Ortofoto/raster"))
-        self.filtro_tipo.addItem("Geoquímica (tabelas)",
-                                 ("Geoquímica-XLSX", "Geoquímica-CSV"))
-        self.filtro_tipo.addItem("Só o que o QGIS abre", config.TIPOS_ABRIVEIS)
+        for extensao, tipos in config.FILTRO_POR_EXTENSAO:
+            self.filtro_tipo.addItem(extensao, tipos)
         self.filtro_tipo.currentIndexChanged.connect(self.aplicar_filtro)
         linha.addWidget(self.filtro_tipo, 1)
 
@@ -458,6 +450,26 @@ class PainelAcervo(QDockWidget):
             vivas.append(t)
         self.tarefas = vivas
 
+    def encerrar(self):
+        """
+        Para tudo antes de o plugin sair: remover, atualizar ou fechar o QGIS.
+
+        A QgsTask nao morre com o painel. Sem isto, o download seguia, a barra
+        ficava na tela e, no fim, o aviso chegava a um painel ja destruido.
+        """
+        self._timer.stop()
+        self._limpar_tarefas()
+        for tarefa in self.tarefas:
+            # So os sinais nossos: `progressChanged` e tambem do QGIS.
+            for sinal in (tarefa.concluido, tarefa.falhou, tarefa.andamento):
+                try:
+                    sinal.disconnect()
+                except (TypeError, RuntimeError):
+                    pass          # ninguem estava ouvindo
+            tarefa.cancel()
+        self.tarefas = []
+        self._fechar_barra()
+
     # ─── acoes ───────────────────────────────────────────────────────────────
 
     def pedir_download(self):
@@ -481,10 +493,12 @@ class PainelAcervo(QDockWidget):
             # Nada a transferir: vai direto para a selecao de camadas. Menos o
             # Geotiff de geofisica, que passa pela tarefa para tirar a moldura
             # branca que uma versao anterior deixou — o 1137 tem 2,1 GB, e
-            # baixar tudo de novo so por isso nao se pede a ninguem.
+            # baixar tudo de novo so por isso nao se pede a ninguem — e o
+            # pacote com ZIP dentro que ela nao extraiu.
             if not dialogo.adicionar_depois:
                 return
-            if camada.tipo == config.TIPO_COM_MOLDURA_BRANCA:
+            if (camada.tipo == config.TIPO_COM_MOLDURA_BRANCA
+                    or falta_extrair(camada, destino)):
                 self._baixar(camada, destino, True)
             else:
                 self._apos_baixar(str(extraida), camada)
@@ -505,7 +519,7 @@ class PainelAcervo(QDockWidget):
         tarefa = TarefaBaixar(camada, destino, forcar=forcar)
         if not forcar and esta_baixado(camada, tarefa.pasta_extraida):
             self._abrir_barra(tarefa, f"Preparando {camada.titulo[:70]}",
-                              "conferindo a moldura branca…")
+                              "conferindo o pacote…")
         else:
             self._abrir_barra(tarefa, f"Baixando {camada.titulo[:70]}",
                               f"conectando… · {camada.tamanho_legivel}")

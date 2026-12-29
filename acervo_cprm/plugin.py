@@ -36,6 +36,7 @@ class PluginAcervoCPRM:
 
     def unload(self):
         if self.painel is not None:
+            self.painel.encerrar()
             self.iface.removeDockWidget(self.painel)
             self.painel.deleteLater()
             self.painel = None

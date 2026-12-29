@@ -24,7 +24,24 @@ email=blenda.bastos@hotmail.com
 
 repository=https://github.com/blendabastos/qgis_banco_cprm
 tracker=https://github.com/blendabastos/qgis_banco_cprm/issues
-homepage=https://plugins.qgis.org/plugins/acervo_cprm/
+homepage=https://github.com/blendabastos/qgis_banco_cprm
+
+changelog=1.1.1
+    - Funciona tambem no QGIS 3, a partir do 3.28. / Now also works on QGIS 3, from 3.28 on.
+    - Atualizar catalogo acrescenta as novidades publicadas no GEOSGB. / Updating the catalog adds what is new on GEOSGB.
+    - Download interrompido nao passa mais por completo, e cada pacote tem a sua pasta. / Interrupted downloads are no longer taken as complete, and each package has its own folder.
+    - Abre os pacotes RAR do acervo no QGIS que le esse formato. / Opens the RAR packages of the collection where QGIS can read them.
+    - Filtro por tipo mostra tambem os pacotes mistos, com vetores, KMZ e Geotiff. / The type filter also shows mixed packages, with vectors, KMZ and GeoTIFF.
+    - Filtro mostra a extensao dos arquivos: SHP, KML, GeoTIFF, XYZ. / The filter shows file extensions: SHP, KML, GeoTIFF, XYZ.
+    - ZIP dentro do ZIP tambem e extraido, como nas Cartas de Anomalias de Tapajos e Carajas. / ZIP files inside a package are extracted too.
+    - Moldura branca removida em mais mapas de geofisica. / White frame removed from more geophysics maps.
+    - Conversao de XYZ em GeoPackage onde nao ha GeoParquet. / XYZ conversion to GeoPackage where GeoParquet is missing.
+    1.1.0
+    - Planilhas de geoquimica unidas ao shape das amostras. / Geochemistry spreadsheets joined to the sample shapefile.
+    - Conversao das planilhas em segundo plano, com barra de progresso. / Spreadsheets converted in the background, with a progress bar.
+    - Escolha de camadas com formato do arquivo e colunas ajustaveis. / Layer selection with file format and resizable columns.
+    1.0.2
+    - Ajustes de compatibilidade com o Qt6. / Qt6 compatibility adjustments.
 
 tags=geology,geologia,brazil,brasil,cprm,sgb,geosgb,rigeo,download,catalog,vector,raster,shapefile,kml,kmz,geopackage,geojson,dxf,geotiff,tiff,jp2,lidar,las,laz,pointcloud,geoparquet,parquet,xlsx,csv,geophysics,geofisica,aerogeofisica,aeromagnetic,magnetometry,gammaray,geosoft,xyz,geochemistry,geoquimica,pdf,mapa,carta
 category=Web

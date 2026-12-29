@@ -12,13 +12,14 @@ Como QgsTask, o usuario ve a barra de progresso do QGIS, pode cancelar, e pode
 continuar trabalhando enquanto converte.
 """
 
+import os
 from pathlib import Path
 
 from qgis.core import QgsTask, QgsMessageLog, Qgis
 from qgis.PyQt.QtCore import pyqtSignal
 
 from . import xyz
-from .pacote import caminho_para_abrir
+from .pacote import caminho_longo, caminho_para_abrir
 
 ETIQUETA = "Acervo CPRM"
 
@@ -102,33 +103,38 @@ class TarefaConverterXyz(QgsTask):
         self.andamento.emit("%s%s — lendo…" % (prefixo, origem.name), 0)
 
         destino = Path(destino)
-        # Apaga TODA saida anterior desta origem, em qualquer formato — nao so
-        # a que estamos prestes a gravar.
+        # Grava ao lado e so no fim troca: se a conversao falhar ou for
+        # cancelada, a que o usuario ja tinha continua la.
+        novo = destino.with_name(destino.stem + ".parcial" + destino.suffix)
+        self._apagar(novo)
+        self._conferir_livre(destino)
+        try:
+            r = xyz.converter(
+                abrir, esq, caminho_para_abrir(novo), formato=self.formato,
+                nome_camada=origem.stem, progresso=progresso,
+                cancelado=self.isCanceled, tamanho_total=tamanho)
+            if r["cancelado"]:
+                self._apagar(novo)
+                return None
+            os.replace(caminho_longo(novo), caminho_longo(destino))
+        except Exception:
+            self._apagar(novo)
+            raise
+
+        # Apaga a saida anterior desta origem no OUTRO formato.
         #
         # Converter de novo escolhendo outro formato deixava a anterior ali: o
         # projeto 1117 acabou com o .parquet de 460 MB E o .gpkg de 2,61 GB do
-        # mesmo arquivo, os dois aparecendo como camada para adicionar. Uma
-        # conversao interrompida tambem deixa arquivo pela metade, e o driver
-        # do Parquet nao sobrescreve.
+        # mesmo arquivo, os dois aparecendo como camada para adicionar.
         for velho in xyz.saidas_existentes(origem):
+            if velho.name == destino.name:
+                continue
             try:
                 velho.unlink()
                 registrar("removida saída anterior: %s" % velho.name)
             except OSError as e:
                 registrar("não consegui remover %s: %s" % (velho.name, e),
                           Qgis.MessageLevel.Warning)
-
-        r = xyz.converter(
-            abrir, esq, caminho_para_abrir(destino), formato=self.formato,
-            nome_camada=origem.stem, progresso=progresso,
-            cancelado=self.isCanceled, tamanho_total=tamanho)
-
-        if r["cancelado"]:
-            try:
-                Path(destino).unlink()
-            except OSError:
-                pass
-            return None
 
         registrar("%s -> %s: %d pontos" % (origem.name, destino.name, r["n"]))
         for p in r["problemas"]:
@@ -147,6 +153,28 @@ class TarefaConverterXyz(QgsTask):
                           Qgis.MessageLevel.Warning)
 
         return (destino, r["n"], r["problemas"])
+
+    @staticmethod
+    def _apagar(caminho):
+        try:
+            os.remove(caminho_longo(caminho))
+        except OSError:
+            pass
+
+    @staticmethod
+    def _conferir_livre(destino):
+        """
+        A saida anterior pode ser trocada? No Windows, nao se estiver aberta
+        no QGIS — melhor dizer antes de 20 minutos de conversao do que depois.
+        """
+        alvo = caminho_longo(destino)
+        if not os.path.exists(alvo):
+            return
+        try:
+            os.replace(alvo, alvo)
+        except OSError as e:
+            raise OSError("%s está em uso; remova a camada do projeto e "
+                          "converta de novo" % destino.name) from e
 
     @staticmethod
     def _tamanho(esq):

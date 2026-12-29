@@ -63,18 +63,6 @@ class TesteCatalogo(unittest.TestCase):
         self.assertIn("Mapa", presentes)
         self.assertNotIn("Relatório", presentes)
 
-    def test_os_tipos_so_download_sao_tipos_do_catalogo(self):
-        """TIPOS_SO_DOWNLOAD nomeia tipos que existem; um erro de digitacao
-        ali faria o painel abrir o dialogo de camadas para um PDF."""
-        from acervo_cprm import config
-        self.assertTrue(set(config.TIPOS_SO_DOWNLOAD)
-                        <= set(config.TIPOS_INCLUIDOS))
-        self.assertTrue(set(config.TIPOS_SO_DOWNLOAD)
-                        <= {c.tipo for c in self.camadas})
-        self.assertEqual(set(config.TIPOS_ABRIVEIS),
-                         set(config.TIPOS_INCLUIDOS)
-                         - set(config.TIPOS_SO_DOWNLOAD))
-
     def test_atualizar_pelo_repositorio_da_o_mesmo_catalogo(self):
         """
         Sao dois filtros para a mesma pergunta: gerar_catalogo.py monta o
@@ -174,7 +162,22 @@ class TesteCatalogo(unittest.TestCase):
     def test_filtro_por_tipo(self):
         so_kml = cat.filtrar(self.camadas, "", ("KML",))
         self.assertTrue(so_kml)
-        self.assertEqual({c.tipo for c in so_kml}, {"KML"})
+        self.assertTrue(all("KML" in c.tipos for c in so_kml))
+        self.assertFalse([c for c in so_kml if c.tipo == "Mapa"
+                          and "km" not in c.titulo.lower()])
+
+    def test_filtro_acha_pacote_misto(self):
+        """
+        "Base (Vetores, Kmz e Geotif)" e vetor para o SGB. Relatado no uso: o
+        filtro de Geotiff so mostrava as cartas do Norte do Mato Grosso.
+        """
+        for tipo in ("SIG (Vetores)", "KML", "Geofísica-Geotiff"):
+            regioes = {c.pastas[2] for c in cat.filtrar(
+                           self.camadas, "", (tipo,))
+                       if "Cartas de Anomalias" in c.pastas}
+            self.assertGreater(len(regioes), 15, tipo)
+        self.assertEqual(cat.tipos_de("Mapa", "Carta de Anomalias (2022)"),
+                         {"Mapa"})
 
     def test_arvore_preserva_todas_as_camadas(self):
         raiz = cat.montar_arvore(self.camadas)
@@ -208,6 +211,12 @@ class TesteManifesto(unittest.TestCase):
         c = configparser.ConfigParser()
         c.read_string(cls.bruto.decode("utf-8"))
         cls.geral = c["general"]
+
+    def test_changelog_comeca_na_versao_atual_ou_na_proxima(self):
+        """O site do QGIS pede o que mudou em cada versao publicada."""
+        versoes = [linha for linha in self.geral["changelog"].split("\n")
+                   if linha[:1].isdigit()]
+        self.assertIn(self.geral["version"], versoes[:2])
 
     def test_e_ascii_puro(self):
         """

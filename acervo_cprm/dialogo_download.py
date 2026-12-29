@@ -64,6 +64,9 @@ class DialogoDownload(QDialog):
             return -1
         try:
             from . import pacote
+            from .baixador import falta_extrair
+            if falta_extrair(self.camada, self.pasta_destino):
+                return -1        # o que ha dentro so aparece ao extrair
             return sum(1 for _, especie in pacote.listar_arquivos(
                 self.pasta_extraida) if especie != "arquivo")
         except Exception:

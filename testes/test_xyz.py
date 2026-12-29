@@ -532,7 +532,7 @@ class TesteConversao(unittest.TestCase):
         """
         Medido no acervo: 26,7 MB contra 95,1 MB para os mesmos 315.339 pontos.
         Aqui a amostra e minuscula, entao o teste so garante que o driver
-        existe e grava — a vantagem de tamanho esta medida no README.
+        existe e grava — a vantagem de tamanho esta medida no config.py.
         """
         from osgeo import ogr
         if ogr.GetDriverByName("Parquet") is None:

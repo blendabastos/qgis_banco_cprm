@@ -11,11 +11,14 @@ Este modulo nao importa Qt. A parte que abre camadas usa qgis.core, isolada em
 """
 
 import os
+import shutil
 import sys
+import time
 import zipfile
+import zlib
 from pathlib import Path
 
-from .catalogo import bytes_legivel
+from .catalogo import bytes_legivel, limpar_nome
 from .config import (EXTENSOES_VETORIAIS, EXTENSOES_RASTER, EXTENSOES_NUVEM,
                      EXTENSOES_TABELA, EXTENSOES_SO_DOWNLOAD,
                      COLUNAS_LATITUDE, COLUNAS_LONGITUDE,
@@ -368,6 +371,92 @@ def extrair(zip_path: Path, destino: Path, progresso=None) -> Path:
             if progresso:
                 progresso(n, len(membros))
     return destino
+
+
+# ─── Arquivo dentro do arquivo ───────────────────────────────────────────────
+
+#: Uma extracao que ainda nao terminou. Encontrada depois, e refeita.
+EXTRAINDO = ".extraindo"
+
+#: Quantos niveis abrir. O acervo tem um so; o teto e para um ZIP malicioso.
+NIVEIS_INTERNOS = 4
+
+
+def arquivos_internos(pasta, exceto=None) -> list:
+    """
+    Os ZIP e RAR que vieram DENTRO do pacote e este QGIS sabe extrair.
+
+    Sao 102 pacotes do acervo. Nas Cartas de Anomalias de Tapajos, Carajas e
+    Sudeste do Amazonas, o pacote e quatro ZIP (GEOTIFF, KMZ, SHAPEFILE...) e
+    um PDF: sem abri-los, so o PDF aparecia.
+
+    So .zip e .rar no nome: planilha e KMZ tambem sao zip por dentro.
+    `exceto` e o proprio pacote, quando o usuario pediu para guarda-lo.
+    """
+    exceto = caminho_longo(exceto).lower() if exceto else ""
+    achados = []
+    for p in sorted(Path(caminho_longo(pasta)).rglob("*")):
+        if (p.suffix.lower() not in (".zip", ".rar") or not p.is_file()
+                or str(p).lower() == exceto
+                or any(parte.endswith(EXTRAINDO) for parte in p.parts)):
+            continue
+        if zipfile.is_zipfile(str(p)) or rar_extraivel(p):
+            achados.append(sem_prefixo(p))
+    return achados
+
+
+def _pasta_livre(arquivo: Path) -> Path:
+    """GEOTIFF.zip -> GEOTIFF; com numero se o nome ja estiver tomado."""
+    nome = limpar_nome(arquivo.stem)
+    alvo, n = arquivo.with_name(nome), 2
+    while os.path.exists(caminho_longo(alvo)):
+        alvo = arquivo.with_name(f"{nome} ({n})")
+        n += 1
+    return alvo
+
+
+def _insistir(acao, *args):
+    """O antivirus segura arquivo recem-gravado por um instante."""
+    for _ in range(9):
+        try:
+            return acao(*args)
+        except PermissionError:
+            time.sleep(0.3)
+    return acao(*args)
+
+
+def extrair_internos(pasta, exceto=None, avisar=None, cancelado=None) -> list:
+    """
+    Extrai cada arquivo interno para uma pasta com o nome dele, e o apaga.
+
+    Devolve [(caminho, motivo)] dos que nao abriram: esses ficam como vieram e
+    nao impedem os outros. Falta de espaco em disco nao e um deles, e levanta.
+    `avisar(nome, n, total)` alimenta a barra.
+    """
+    falhas = {}
+    for _ in range(NIVEIS_INTERNOS):
+        pendentes = [p for p in arquivos_internos(pasta, exceto)
+                     if p not in falhas]
+        if not pendentes:
+            break
+        for n, arquivo in enumerate(pendentes, 1):
+            if cancelado is not None and cancelado():
+                return list(falhas.items())
+            if avisar:
+                avisar(arquivo.name, n, len(pendentes))
+            alvo = _pasta_livre(arquivo)
+            parcial = alvo.with_name(alvo.name + EXTRAINDO)
+            shutil.rmtree(caminho_longo(parcial), ignore_errors=True)
+            try:
+                extrair(arquivo, parcial)
+            except (PacoteCorrompido, zipfile.BadZipFile, zlib.error,
+                    EOFError, RuntimeError) as e:
+                shutil.rmtree(caminho_longo(parcial), ignore_errors=True)
+                falhas[arquivo] = str(e)
+                continue
+            _insistir(os.replace, caminho_longo(parcial), caminho_longo(alvo))
+            _insistir(os.remove, caminho_longo(arquivo))
+    return list(falhas.items())
 
 
 # ─── Inspecao ────────────────────────────────────────────────────────────────

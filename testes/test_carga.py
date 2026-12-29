@@ -14,6 +14,7 @@ import shutil
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -167,7 +168,7 @@ class TesteCargaDoPlugin(unittest.TestCase):
             rotulo = painel.filtro_tipo.currentText()
             self.assertTrue(visiveis, f"{rotulo!r} nao mostra nada")
             if tipos:
-                self.assertTrue({c.tipo for c in visiveis} <= set(tipos),
+                self.assertTrue(all(c.tipos & set(tipos) for c in visiveis),
                                 f"{rotulo!r} deixou passar outro tipo")
             self.assertIn(f"{len(visiveis)} de {len(painel.camadas)}",
                           painel.resumo.text())
@@ -175,8 +176,8 @@ class TesteCargaDoPlugin(unittest.TestCase):
     def test_o_seletor_nao_chama_o_resto_de_nao_SIG(self):
         """
         O SGB chama o tipo de "SIG (Vetores)", e como rotulo isso esta errado:
-        raster, LiDAR e tabela tambem sao SIG. O usuario apontou. Na tela vale
-        so o que a entrada tem de distinto — ser vetor.
+        raster, LiDAR e tabela tambem sao SIG. Na tela vale so a extensao, a
+        pedido do usuario.
 
         O VALOR continua sendo o do catalogo; so o rotulo muda.
         """
@@ -184,11 +185,12 @@ class TesteCargaDoPlugin(unittest.TestCase):
         painel = PainelAcervo(self.iface, self.janela)
         rotulos = [painel.filtro_tipo.itemText(i)
                    for i in range(painel.filtro_tipo.count())]
-        self.assertIn("Vetores", rotulos)
-        self.assertNotIn("SIG (Vetores)", rotulos)
+        self.assertEqual(rotulos, [
+            "Todos os tipos", "SHP", "KML / KMZ", "GeoTIFF", "XYZ", "LAS",
+            "JP2", "XLSX / CSV"])
 
         # e o filtro continua casando com o valor do catalogo
-        i = rotulos.index("Vetores")
+        i = rotulos.index("SHP")
         self.assertEqual(painel.filtro_tipo.itemData(i), ("SIG (Vetores)",))
         painel.filtro_tipo.setCurrentIndex(i)
         painel.aplicar_filtro()
@@ -976,6 +978,68 @@ Line  17430
         self.assertFalse(parquet.exists(),
                          "a saida do formato anterior ficou na pasta")
 
+    def _arquivos(self):
+        return sorted(p.name for p in self.tmp.iterdir())
+
+    def test_converter_de_novo_troca_a_saida(self):
+        _, destino = self._rodar("GPKG")
+        destino.write_bytes(b"velho")
+        self._rodar("GPKG")
+        self.assertGreater(destino.stat().st_size, 1000)
+        self.assertEqual(self._arquivos(), [self.origem.name, destino.name])
+
+    def test_falha_ou_cancelamento_preserva_a_saida_anterior(self):
+        from acervo_cprm import xyz
+        from acervo_cprm.tarefa_xyz import TarefaConverterXyz
+        _, antiga = self._rodar("GPKG")
+        antes = antiga.read_bytes()
+
+        def quebra(_abrir, _esq, destino, **_):
+            Path(destino).write_bytes(b"metade")
+            raise ValueError("driver indisponivel")
+
+        def cancela(_abrir, _esq, destino, **_):
+            Path(destino).write_bytes(b"metade")
+            return {"cancelado": True}
+
+        for formato in xyz.FORMATOS_SAIDA:
+            for falso in (quebra, cancela):
+                with self.subTest(formato=formato, caso=falso.__name__), \
+                        mock.patch.object(xyz, "converter", falso):
+                    TarefaConverterXyz(
+                        [(self.esq, xyz.caminho_de_saida(self.origem,
+                                                         formato))],
+                        formato).run()
+                    self.assertEqual(antiga.read_bytes(), antes)
+                    self.assertEqual(self._arquivos(),
+                                     [self.origem.name, antiga.name])
+
+    @unittest.skipUnless(sys.platform == "win32", "so o Windows trava")
+    def test_saida_aberta_avisa_antes_de_converter(self):
+        from acervo_cprm import xyz
+        from acervo_cprm.tarefa_xyz import TarefaConverterXyz
+        _, destino = self._rodar("GPKG")
+        with open(destino, "rb"), \
+                mock.patch.object(xyz, "converter") as converter:
+            t = TarefaConverterXyz([(self.esq, destino)], "GPKG")
+            self.assertFalse(t.run())
+            self.assertIn("em uso", t.erro)
+            converter.assert_not_called()
+
+    def test_sem_driver_parquet_a_tela_usa_geopackage(self):
+        """O GDAL de varias distribuicoes Linux vem sem o Parquet."""
+        from osgeo import ogr
+        from acervo_cprm.dialogo_xyz import DialogoXyz
+        de_verdade = ogr.GetDriverByName
+        with mock.patch.object(
+                ogr, "GetDriverByName",
+                lambda n: None if n == "Parquet" else de_verdade(n)):
+            dialogo = DialogoXyz([self.esq], "1117", self.tmp)
+            dialogo._confirmar()
+        self.assertEqual(dialogo.combo_formato.count(), 1)
+        self.assertEqual(dialogo.formato, "GPKG")
+        self.assertEqual(dialogo.escolhidos[0][1].suffix, ".gpkg")
+
     def test_o_original_fica_por_padrao(self):
         self._rodar("Parquet")
         self.assertTrue(self.origem.exists(),
@@ -1381,7 +1445,7 @@ class TesteFiltroEspacial(unittest.TestCase):
         from acervo_cprm import folhas
         self._enquadrar(*folhas.caixa("SD.23"))
         self.painel.so_na_tela.setChecked(True)
-        self.painel.filtro_tipo.setCurrentIndex(1)      # Vetores
+        self.painel.filtro_tipo.setCurrentIndex(1)      # SHP
         self.painel.aplicar_filtro()
         visivel = self.painel._extensao_do_mapa()
         self.assertIsNotNone(visivel)
@@ -1623,6 +1687,60 @@ class TesteDescarregarComFiltroLigado(unittest.TestCase):
         iface.mapCanvas().setExtent(QgsRectangle(-50, -20, -40, -10))
         iface.mapCanvas().extentsChanged.emit()      # nao pode levantar
         QCoreApplication.processEvents()
+
+
+class TesteDescarregarComTarefaRodando(unittest.TestCase):
+    """Remover ou atualizar o plugin no meio de um download."""
+
+    def test_cancela_a_tarefa_e_tira_a_barra(self):
+        import time
+        from qgis.PyQt.QtCore import QCoreApplication, QEvent
+        from acervo_cprm import baixador
+        import acervo_cprm
+
+        def girar(ate, segundos=10):
+            fim = time.time() + segundos
+            while not ate() and time.time() < fim:
+                QCoreApplication.processEvents()
+                QCoreApplication.sendPostedEvents(
+                    None, QEvent.Type.DeferredDelete)
+                time.sleep(0.01)
+            return ate()
+
+        estado = {"comecou": False, "cancelada": False}
+
+        def baixar(tarefa):
+            estado["comecou"] = True
+            fim = time.time() + 5
+            while time.time() < fim and not tarefa.isCanceled():
+                time.sleep(0.01)
+            estado["cancelada"] = tarefa.isCanceled()
+            raise baixador.ErroDownload("cancelado")
+
+        erros = []
+        gancho, sys.excepthook = sys.excepthook, lambda *e: erros.append(e)
+        self.addCleanup(setattr, sys, "excepthook", gancho)
+
+        janela = QMainWindow()
+        iface = IfaceFalso(janela)
+        plugin = acervo_cprm.classFactory(iface)
+        plugin.initGui()
+        plugin.alternar_painel(True)
+        painel = iface.docks[0]
+        gerente = QgsApplication.taskManager()
+        with tempfile.TemporaryDirectory() as pasta, \
+                mock.patch.object(baixador.TarefaBaixar, "_baixar", baixar):
+            painel._baixar(painel.camadas[0], Path(pasta), True)
+            self.assertTrue(girar(lambda: estado["comecou"]))
+            self.assertEqual(len(iface.messageBar().widgets), 1)
+
+            plugin.unload()
+            self.assertEqual(iface.messageBar().widgets, [])
+            self.assertTrue(girar(lambda: gerente.countActiveTasks() == 0))
+            girar(lambda: False, 0.3)
+        self.assertTrue(estado["cancelada"], "o download seguiu sozinho")
+        self.assertEqual(erros, [])
+        self.assertEqual(iface.messageBar().mensagens, [])
 
 
 if __name__ == "__main__":

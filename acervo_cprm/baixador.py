@@ -98,6 +98,12 @@ def esta_baixado(camada, pasta) -> bool:
     return pacote.pasta_completa(pasta, nome, zip_guardado=ler("manter_zip"))
 
 
+def falta_extrair(camada, pasta_destino) -> bool:
+    """O pacote esta em disco, mas com ZIP dentro por abrir?"""
+    arquivo, pasta = caminhos_do_pacote(camada, pasta_destino)
+    return bool(pacote.arquivos_internos(pasta, exceto=arquivo))
+
+
 class TarefaBaixar(QgsTask):
     """
     Baixa, verifica e extrai um pacote.
@@ -139,8 +145,11 @@ class TarefaBaixar(QgsTask):
             if not self.forcar and self._ja_extraido():
                 registrar(f"[{self.camada.id}] ja estava em disco: "
                           f"{self.pasta_extraida}")
-                # Ainda assim passa pelo alfa: o pacote pode ter sido baixado
-                # por uma versao do plugin anterior a esta.
+                # Ainda assim passa pelos arquivos internos e pelo alfa: o
+                # pacote pode ter sido baixado por uma versao anterior a esta.
+                self._extrair_internos(exceto=self.arquivo)
+                if self.isCanceled():
+                    return False
                 self._tirar_moldura_branca()
                 self.setProgress(100)
                 return True
@@ -157,6 +166,7 @@ class TarefaBaixar(QgsTask):
             extrair = self._e_pacote_a_extrair(self.parcial)
             if extrair:
                 self._extrair()
+                self._extrair_internos()
                 if self.isCanceled():
                     return False
             else:
@@ -232,6 +242,17 @@ class TarefaBaixar(QgsTask):
             self._descartar_parcial()
             raise ErroDownload(f"o pacote veio corrompido ({e}); "
                                f"baixe de novo") from e
+
+    def _extrair_internos(self, exceto=None):
+        """Os ZIP dentro do ZIP; ver `pacote.arquivos_internos`."""
+        falhas = pacote.extrair_internos(
+            self.pasta_extraida, exceto,
+            avisar=lambda nome, n, total: self.andamento.emit(
+                f"extraindo {nome} · {n} de {total}", n),
+            cancelado=self.isCanceled)
+        for caminho, motivo in falhas:
+            registrar(f"[{self.camada.id}] {caminho.name} ficou sem extrair: "
+                      f"{motivo}", Qgis.MessageLevel.Warning)
 
     def _concluir(self, guardar: bool):
         """
