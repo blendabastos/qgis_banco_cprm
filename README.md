@@ -267,9 +267,9 @@ $q = "C:\Program Files\QGIS 4.2.2\bin\python-qgis.bat"
 & $q testes\test_projetos.py            # a localização dos projetos
 ```
 
-São **380 testes** — 78 de lógica, 53 do leitor de XYZ, 34 da junção de
+São **381 testes** — 78 de lógica, 53 do leitor de XYZ, 34 da junção de
 geoquímica, 27 da malha do IBGE, 19 dos municípios, 10 dos projetos, 23 da banda
-alfa, 37 do download, 14 das novidades do site e 85 com interface de verdade —, rodando dentro do QGIS e não contra dublês: é o único jeito de pegar enum
+alfa, 37 do download, 15 das novidades do site e 85 com interface de verdade —, rodando dentro do QGIS e não contra dublês: é o único jeito de pegar enum
 renomeado no PyQt6 ou sinal que não existe mais.
 
 `test_xyz.py` usa recortes reais dos arquivos do SGB. Quase todo teste ali trava

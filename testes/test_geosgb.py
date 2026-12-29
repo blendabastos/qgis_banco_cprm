@@ -15,6 +15,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
@@ -242,6 +243,22 @@ class TesteTarefa(ComArvoreCurta):
         t.isCanceled = lambda: True
         self.assertFalse(t.run())
         self.assertEqual(self.destino.read_bytes(), b"o que estava")
+
+    def test_gravacao_interrompida_nao_estraga_o_catalogo_em_uso(self):
+        """CSV cortado ao meio ainda abre: faltaria camada sem aviso nenhum."""
+        self.assertTrue(self._tarefa(RedeFalsa(self.completo)).run())
+        antes = self.destino.read_bytes()
+
+        def pela_metade(caminho, dados):
+            with open(caminho, "wb") as f:
+                f.write(dados[:len(dados) // 2])
+            raise OSError("disco cheio")
+
+        t = self._tarefa(RedeFalsa(self.completo))
+        with mock.patch.object(Path, "write_bytes", pela_metade):
+            self.assertFalse(t.run())
+        self.assertIn("disco cheio", t.mensagem)
+        self.assertEqual(self.destino.read_bytes(), antes)
 
     def test_o_botao_do_painel(self):
         from qgis.PyQt.QtWidgets import QMainWindow

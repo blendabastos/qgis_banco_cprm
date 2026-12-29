@@ -8,18 +8,22 @@ about=O acervo GEOSGB dentro do QGIS: 4.719 camadas e 643 GB de mapas geologicos
     Tambem entrega pronto para o mapa o que exigiria tratamento manual: converte arquivos aerogeofisicos XYZ em pontos, transforma planilhas de geoquimica em camadas e remove a moldura branca dos GeoTIFF de geofisica.
     Catalogo e busca por municipio funcionam sem internet. Sem dependencias externas.
 
+    Duvidas ou sugestoes? Fale comigo pelo LinkedIn: linkedin.com/in/blendabastos
+
     The GEOSGB collection of the Geological Survey of Brazil (SGB/CPRM) inside QGIS: 4,719 layers and 643 GB of geological maps, airborne geophysics, geochemistry, LiDAR and orthophotos.
     Find data by map sheet, project or keyword, or show only what covers the visible map area or a municipality.
     Downloads run in the background, packages are unzipped and you choose which layers go into the project.
     It also delivers map-ready what would otherwise need manual processing: converts airborne geophysical XYZ files into point layers, turns geochemistry spreadsheets into layers and removes the white frame from geophysics GeoTIFFs.
     The catalog and the municipality search work offline. No external dependencies.
+
+    Questions or suggestions? Reach me on LinkedIn: linkedin.com/in/blendabastos
 version=1.1.0
 author=Blenda Bastos
 email=blenda.bastos@hotmail.com
 
 repository=https://github.com/blendabastos/qgis_banco_cprm
 tracker=https://github.com/blendabastos/qgis_banco_cprm/issues
-homepage=https://github.com/blendabastos/qgis_banco_cprm
+homepage=https://plugins.qgis.org/plugins/acervo_cprm/
 
 tags=geology,geologia,brazil,brasil,cprm,sgb,geosgb,rigeo,download,catalog,vector,raster,shapefile,kml,kmz,geopackage,geojson,dxf,geotiff,tiff,jp2,lidar,las,laz,pointcloud,geoparquet,parquet,xlsx,csv,geophysics,geofisica,aerogeofisica,aeromagnetic,magnetometry,gammaray,geosoft,xyz,geochemistry,geoquimica,pdf,mapa,carta
 category=Web

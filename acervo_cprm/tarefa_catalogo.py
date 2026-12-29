@@ -7,6 +7,8 @@ o SGB publicou desde que ele foi gerado (geosgb.py). Sao algumas consultas por
 novidade, entao roda como QgsTask, com a mesma barra do download.
 """
 
+import os
+
 from qgis.core import Qgis, QgsBlockingNetworkRequest, QgsTask
 from qgis.PyQt.QtCore import QUrl, pyqtSignal
 from qgis.PyQt.QtNetwork import QNetworkRequest
@@ -92,13 +94,22 @@ class TarefaAtualizarCatalogo(QgsTask):
             if self.isCanceled():
                 return False
             self.novidades = len(linhas)
-            self.destino.write_bytes(cat.acrescentar(enxuto, linhas))
+            self._gravar(cat.acrescentar(enxuto, linhas))
             self.setProgress(100)
             return True
         except Exception as e:                           # noqa: BLE001
             self.mensagem = str(e)
             registrar(f"Atualizar catálogo: {e}", Qgis.MessageLevel.Critical)
             return False
+
+    def _gravar(self, dados: bytes):
+        """
+        Grava ao lado e so entao troca: CSV cortado ao meio ainda abre, e o
+        painel mostraria metade do acervo sem avisar.
+        """
+        novo = self.destino.with_name(self.destino.name + ".novo")
+        novo.write_bytes(dados)
+        os.replace(novo, self.destino)
 
     def _novidades(self, conhecidos: set) -> list:
         self.andamento.emit("lendo a árvore do GEOSGB", 0)
