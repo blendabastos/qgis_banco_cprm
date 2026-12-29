@@ -15,6 +15,7 @@ import unittest
 import zipfile
 import zlib
 from pathlib import Path
+from unittest import mock
 
 RAIZ = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(RAIZ))
@@ -27,6 +28,7 @@ APP.initQgis()
 from qgis.PyQt.QtCore import QUrl                             # noqa: E402
 from qgis.PyQt.QtWidgets import QLabel                        # noqa: E402
 
+from temporario import PastaTemporaria          # noqa: E402
 from acervo_cprm import baixador, catalogo as cat, config, pacote  # noqa: E402
 
 MEMBROS = {"SIG/a.shp": b"a" * 500, "SIG/b.shp": b"b" * 500,
@@ -84,7 +86,7 @@ def _rar5(membros=MEMBROS) -> bytes:
 
 class Base(unittest.TestCase):
     def setUp(self):
-        self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self._tmp = PastaTemporaria()
         self.addCleanup(self._tmp.cleanup)
         self.tmp = Path(self._tmp.name)
         self.destino = self.tmp / "destino"
@@ -341,11 +343,21 @@ class TesteInterrupcao(Base):
             self.assertEqual(self.arquivos(c), ["carta.pdf"])
 
 
+def _le_rar() -> bool:
+    from osgeo import gdal
+    return "/vsirar/" in gdal.GetFileSystemsPrefixes()
+
+
+precisa_ler_rar = unittest.skipUnless(
+    _le_rar(), "o GDAL deste QGIS nao le RAR")
+
+
 class TesteRar(Base):
     """Os 43 pacotes que o SGB publica com nome `.zip` e conteudo RAR."""
 
     FORMATOS = (("RAR4", _rar4), ("RAR5", _rar5))
 
+    @precisa_ler_rar
     def test_extrai_os_dois_formatos(self):
         membros = dict(MEMBROS, **{"São João/Água.txt": b"d" * 50})
         for id_, (rotulo, fazer) in enumerate(self.FORMATOS):
@@ -359,6 +371,7 @@ class TesteRar(Base):
                     self.assertEqual((t.pasta_extraida / nome).read_bytes(),
                                      dados)
 
+    @precisa_ler_rar
     def test_guardado_sem_extrair_pela_1_1_0(self):
         """O RAR ja esta em disco: extrai dali, sem baixar de novo."""
         c = self.camada(dados=_rar5())
@@ -371,6 +384,7 @@ class TesteRar(Base):
         self.assertTrue(t.run(), t.mensagem)
         self.assertEqual(self.arquivos(c), sorted(MEMBROS))
 
+    @precisa_ler_rar
     def test_corrompido(self):
         for id_, (rotulo, fazer) in enumerate(self.FORMATOS):
             with self.subTest(rotulo):
@@ -383,6 +397,7 @@ class TesteRar(Base):
                 self.assertIn("corrompido", t.mensagem)
                 self.assertFalse(self.baixado(c))
 
+    @precisa_ler_rar
     def test_nao_escreve_fora_da_pasta(self):
         c = self.camada(dados=_rar5({"../../fora.txt": b"x" * 99,
                                      "bom.txt": b"y" * 99}))
@@ -393,14 +408,39 @@ class TesteRar(Base):
 
     def test_qgis_sem_leitor_de_rar(self):
         """Fica guardado como veio, e nao em laco de "nao baixado"."""
-        from osgeo import gdal
-        original = gdal.GetFileSystemsPrefixes
-        gdal.GetFileSystemsPrefixes = lambda: ["/vsizip/"]
-        self.addCleanup(setattr, gdal, "GetFileSystemsPrefixes", original)
-        c = self.camada(dados=_rar5())
-        self.assertTrue(self.tarefa(c).run())
-        self.assertTrue(self.baixado(c))
+        c, t = self._baixar_sem_leitor()
         self.assertEqual(self.arquivos(c), ["pacote.zip"])
+        self.assertEqual(pacote.rar_guardado(t.pasta_extraida), "pacote.zip")
+
+    def _baixar_sem_leitor(self):
+        from osgeo import gdal
+        with mock.patch.object(gdal, "GetFileSystemsPrefixes",
+                               lambda: ["/vsizip/"]):
+            c = self.camada(dados=_rar5())
+            t = self.tarefa(c)
+            self.assertTrue(t.run(), t.mensagem)
+            self.assertTrue(self.baixado(c))
+        return c, t
+
+    @precisa_ler_rar
+    def test_guardado_por_um_qgis_antigo_e_aberto_num_novo(self):
+        """QGIS 3.28 e 4 no mesmo computador, com a mesma pasta de destino."""
+        c, _ = self._baixar_sem_leitor()
+        self.assertFalse(self.baixado(c))
+        t = self.tarefa(c)
+        t._baixar = lambda: self.fail("o RAR ja estava em disco")
+        self.assertTrue(t.run(), t.mensagem)
+        self.assertEqual(self.arquivos(c), sorted(MEMBROS))
+
+    @precisa_ler_rar
+    def test_guardado_junto_do_que_foi_extraido(self):
+        """Com "manter o ZIP", o RAR fica na pasta e nao pede nova extracao."""
+        self.manter_zip = True
+        c = self.camada(dados=_rar5())
+        t = self.tarefa(c)
+        self.assertTrue(t.run(), t.mensagem)
+        self.assertTrue(self.baixado(c))
+        self.assertEqual(pacote.rar_guardado(t.pasta_extraida), "")
 
 
 class TesteUsuarioMexeNaPasta(Base):
@@ -542,6 +582,23 @@ class TesteTela(Base):
                 self.assertTrue(feitos[0].run())
                 from osgeo import gdal
                 self.assertEqual(gdal.Open(str(tif)).RasterCount, 4)
+
+    def test_aviso_de_rar_que_este_qgis_nao_le(self):
+        from osgeo import gdal
+        from acervo_cprm.dialogo_download import DialogoDownload
+        with mock.patch.object(gdal, "GetFileSystemsPrefixes",
+                               lambda: ["/vsizip/"]):
+            c = self.camada(dados=_rar5())
+            t = self.tarefa(c)
+            self.assertTrue(t.run(), t.mensagem)
+            d = DialogoDownload(c, self.destino, t.pasta_extraida)
+            self.assertTrue(any("7-Zip" in r.text()
+                                for r in d.findChildren(QLabel)))
+            painel = self._painel()
+            avisos = []
+            painel._aviso = lambda texto, *a: avisos.append(texto)
+            painel._escolher_camadas(str(t.pasta_extraida), c)
+        self.assertIn("RAR", avisos[-1])
 
     def test_aviso_de_que_nada_abre(self):
         from acervo_cprm.dialogo_download import DialogoDownload

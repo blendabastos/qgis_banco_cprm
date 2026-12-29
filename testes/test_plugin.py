@@ -20,6 +20,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from temporario import PastaTemporaria          # noqa: E402
 from acervo_cprm import catalogo as cat          # noqa: E402
 from acervo_cprm import pacote                    # noqa: E402
 from acervo_cprm import config                    # noqa: E402
@@ -528,7 +529,7 @@ class TesteEspacializar(unittest.TestCase):
         qualquer SIG. Quem cobra a liberacao e `test_nao_trava_a_planilha`, que
         usa pasta estrita de proposito.
         """
-        return tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        return PastaTemporaria()
 
     @staticmethod
     def _planilha(tmp: Path, linhas) -> Path:
@@ -762,7 +763,7 @@ class TesteAbasDaPlanilha(unittest.TestCase):
 
     def test_espacializa_a_aba_certa(self):
         from qgis.core import QgsVectorLayer
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        with PastaTemporaria() as tmp:
             tmp = Path(tmp)
             self._planilha_com_abas(tmp)
             alvo = max(pacote.inspecionar(tmp), key=lambda i: i.feicoes)
@@ -777,7 +778,7 @@ class TesteAbasDaPlanilha(unittest.TestCase):
         O GeoPackage da espacializacao fica ao lado da planilha. Listar de novo
         mostraria a mesma amostragem duas vezes: a aba e os pontos dela.
         """
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
+        with PastaTemporaria() as tmp:
             tmp = Path(tmp)
             self._planilha_com_abas(tmp)
             antes = len(pacote.inspecionar(tmp))

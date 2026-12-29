@@ -678,6 +678,12 @@ class PainelAcervo(QDockWidget):
             # Nao abrimos o Explorer sozinho: janela do sistema pulando na
             # frente do QGIS parece erro, e esconde o que de fato aconteceu.
             # A mensagem diz onde esta, e o dialogo tem o botao para ir la.
+            rar = pacote.rar_guardado(pasta)
+            if rar:
+                self._aviso(f"{rar} é um arquivo RAR, que esta versão do QGIS "
+                            f"não extrai. Extraia com o 7-Zip ou o WinRAR. "
+                            f"Está em {pasta}", Qgis.MessageLevel.Warning)
+                return
             self._aviso(f"Nenhum arquivo que o QGIS abra neste pacote. "
                         f"Conteúdo em {pasta}", Qgis.MessageLevel.Warning)
             return

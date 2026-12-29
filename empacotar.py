@@ -77,12 +77,12 @@ def perfis_qgis():
                     yield versao_qgis, p
 
 
-def instalar(perfil_desejado: str = "default"):
+def instalar(perfil_desejado: str = "default", qgis: str = "4"):
     alvos = [p for v, p in perfis_qgis()
-             if v == "QGIS4" and p.name == perfil_desejado]
+             if v == f"QGIS{qgis}" and p.name == perfil_desejado]
     if not alvos:
         disponiveis = ", ".join(f"{v}/{p.name}" for v, p in perfis_qgis())
-        raise SystemExit(f"perfil QGIS4/{perfil_desejado} nao encontrado. "
+        raise SystemExit(f"perfil QGIS{qgis}/{perfil_desejado} nao encontrado. "
                          f"Disponiveis: {disponiveis or 'nenhum'}")
 
     destino = alvos[0] / "python" / "plugins" / "acervo_cprm"
@@ -101,7 +101,8 @@ def instalar(perfil_desejado: str = "default"):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--instalar", action="store_true",
-                    help="copia para o perfil do QGIS 4")
+                    help="copia para o perfil do QGIS")
+    ap.add_argument("--qgis", choices=("3", "4"), default="4")
     ap.add_argument("--perfil", default="default")
     args = ap.parse_args()
 
@@ -109,7 +110,7 @@ def main():
     print(f"ZIP: {z}  ({z.stat().st_size/1024:.0f} KB)")
 
     if args.instalar:
-        destino = instalar(args.perfil)
+        destino = instalar(args.perfil, args.qgis)
         print(f"instalado em: {destino}")
         print("\nNo QGIS: Complementos > Gerenciar e Instalar Complementos >")
         print("  Instalados > marque 'Acervo SIG - CPRM/SGB'")

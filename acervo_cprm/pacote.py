@@ -202,6 +202,9 @@ def pasta_completa(pasta, zip_de_antes: str = "",
         return False
     if any(n.endswith(PARCIAL) for n in nomes):
         return False
+    if len(nomes) == 1 and rar_extraivel(Path(pasta) / nomes[0]):
+        # Guardado por um QGIS que nao lia RAR; este le.
+        return False
     if zip_de_antes not in nomes:
         return True
     sobra = Path(pasta) / zip_de_antes
@@ -235,22 +238,40 @@ def e_pdf(caminho) -> bool:
         return False
 
 
+def e_rar(caminho) -> bool:
+    try:
+        with open(caminho_longo(caminho), "rb") as f:
+            return f.read(6) == b"Rar!\x1a\x07"
+    except OSError:
+        return False
+
+
+def rar_guardado(pasta) -> str:
+    """O nome do RAR que ficou por extrair nesta pasta, ou ""."""
+    try:
+        nomes = os.listdir(caminho_longo(pasta))
+    except OSError:
+        return ""
+    if len(nomes) == 1 and e_rar(Path(pasta) / nomes[0]):
+        return nomes[0]
+    return ""
+
+
 def rar_extraivel(caminho) -> bool:
     """
     E um RAR, e o GDAL deste QGIS sabe ler RAR?
 
     O SGB publica 43 pacotes com nome `.zip` que por dentro sao RAR. O Python
     nao le esse formato; o GDAL le, por `/vsirar/`, quando foi compilado com a
-    libarchive — e o caso do QGIS para Windows. Onde nao for, a resposta e
-    False e o arquivo fica guardado como veio.
+    libarchive — e o caso do QGIS 3.44 e do 4.2 para Windows, e nao o do 3.28.
+    Onde nao for, a resposta e False e o arquivo fica guardado como veio.
     """
+    if not e_rar(caminho):
+        return False
     try:
-        with open(caminho_longo(caminho), "rb") as f:
-            if f.read(6) != b"Rar!\x1a\x07":
-                return False
         from osgeo import gdal
         return "/vsirar/" in gdal.GetFileSystemsPrefixes()
-    except (OSError, ImportError, AttributeError):
+    except (ImportError, AttributeError):
         return False
 
 

@@ -87,7 +87,7 @@ class DialogoDownload(QDialog):
         leiaute.addWidget(risco)
 
         ficha = QFormLayout()
-        from . import config
+        from . import config, pacote
         ficha.addRow("Tipo:", QLabel(config.rotulo(self.camada.tipo)))
         ficha.addRow("Tamanho:", QLabel(self._texto_tamanho()))
         ficha.addRow("Arquivo:", self._rotulo_elidido(
@@ -96,7 +96,14 @@ class DialogoDownload(QDialog):
         ficha.addRow("ID no GEOSGB:", QLabel(self.camada.id))
         leiaute.addLayout(ficha)
 
-        if self.ja_em_disco and self.abriveis == 0:
+        if self.ja_em_disco and pacote.rar_guardado(self.pasta_extraida):
+            aviso = QLabel(
+                "Este pacote <b>já está baixado</b>, mas é um arquivo "
+                "<b>RAR</b>, que esta versão do QGIS não extrai. Abra a pasta "
+                "e extraia com o 7-Zip ou o WinRAR.")
+            aviso.setWordWrap(True)
+            leiaute.addWidget(aviso)
+        elif self.ja_em_disco and self.abriveis == 0:
             aviso = QLabel(
                 "Este pacote <b>já está baixado</b>, mas <b>nada nele abre no "
                 "QGIS</b> como camada — é o caso da carta em PDF sem "

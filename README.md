@@ -17,7 +17,8 @@ formato Geosoft (248 GB de XYZ, perto de 1,4 bilhão de pontos) viram tabelas de
 pontos, e as **planilhas de geoquímica** sem shapefile viram camadas a partir
 das colunas de coordenada.
 
-> **Requer QGIS 4.0 ou superior** (PyQt6). Não roda no QGIS 3.x.
+> **Funciona do QGIS 3.28 ao 4**, com o mesmo pacote. Testado no 3.28.15, no
+> 3.44.17 e no 4.2.2 para Windows.
 
 ---
 
@@ -27,7 +28,8 @@ das colunas de coordenada.
 python empacotar.py --instalar
 ```
 
-Gera `dist/acervo_cprm-<versão>.zip` e copia para o perfil do QGIS 4. Depois, no
+Gera `dist/acervo_cprm-<versão>.zip` e copia para o perfil do QGIS 4
+(`--qgis 3` copia para o do QGIS 3). Depois, no
 QGIS: **Plugins → Manage and Install Plugins → Installed**, e marque
 *Acervo SIG - CPRM/SGB*.
 
@@ -179,7 +181,7 @@ Restringe a árvore do acervo às camadas que intersectam uma extensão geográf
 ```
 acervo_cprm/
 ├── __init__.py           classFactory
-├── metadata.txt          manifesto (qgisMinimumVersion=4.0)
+├── metadata.txt          manifesto (do QGIS 3.28 ao 4.99)
 ├── plugin.py             ação na barra, ciclo de vida do painel
 ├── painel.py             QDockWidget: árvore, busca, ficha, ações
 ├── dialogo_download.py   confirmação antes de transferir
@@ -267,10 +269,10 @@ $q = "C:\Program Files\QGIS 4.2.2\bin\python-qgis.bat"
 & $q testes\test_projetos.py            # a localização dos projetos
 ```
 
-São **381 testes** — 78 de lógica, 53 do leitor de XYZ, 34 da junção de
+São **384 testes** — 78 de lógica, 53 do leitor de XYZ, 34 da junção de
 geoquímica, 27 da malha do IBGE, 19 dos municípios, 10 dos projetos, 23 da banda
-alfa, 37 do download, 15 das novidades do site e 85 com interface de verdade —, rodando dentro do QGIS e não contra dublês: é o único jeito de pegar enum
-renomeado no PyQt6 ou sinal que não existe mais.
+alfa, 40 do download, 15 das novidades do site e 85 com interface de verdade —, rodando dentro do QGIS e não contra dublês: é o único jeito de pegar enum
+renomeado entre o PyQt5 e o PyQt6 ou sinal que não existe mais.
 
 `test_xyz.py` usa recortes reais dos arquivos do SGB. Quase todo teste ali trava
 um defeito que existiu de verdade durante o desenvolvimento. `test_plugin.py`
@@ -296,8 +298,9 @@ filtro está ligado, e o painel diz quantos são.
 **Catálogo tem validade.** Os links foram verificados quando o catálogo foi
 gerado. Se um falhar, *Atualizar catálogo* costuma resolver.
 
-**QGIS 4 apenas.** O código usa a API do PyQt6. Portar para 3.x é mecânico, mas
-não foi feito.
+**RAR no QGIS antigo.** 43 pacotes do SGB são RAR com nome `.zip`, e o GDAL do
+QGIS 3.28 não lê esse formato. Neles o arquivo fica guardado como veio, com o
+aviso de extrair pelo 7-Zip. No 3.44 e no 4.2 a extração é automática.
 
 ---
 
