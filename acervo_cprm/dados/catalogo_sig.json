@@ -1,7 +1,7 @@
 {
- "gerado_em": "2026-09-14T08:20:24",
+ "gerado_em": "2026-12-29T18:08:17",
  "origem": "catalogo.csv",
- "total": 4719,
+ "total": 4788,
  "colunas": [
   "id",
   "titulo",
@@ -16,19 +16,19 @@
   "link_download",
   "origem"
  ],
- "bytes_brutos": 1512357,
- "bytes_comprimidos": 177984,
- "sha256": "9720dccd0442b6740e9e9173404590a8b8ced75e7bdeb1eff2cae4e432a6e74f",
- "tamanho_acervo_bytes": 690331629675,
+ "bytes_brutos": 1537974,
+ "bytes_comprimidos": 184865,
+ "sha256": "72927168a74c393164da2eed7ab0119f4c79f13fa0d5b5a85ed070be97b5a3da",
+ "tamanho_acervo_bytes": 697573578779,
  "por_tipo": {
-  "Geofísica-Geotiff": 243,
-  "Geofísica-XYZ": 141,
+  "Geofísica-Geotiff": 245,
+  "Geofísica-XYZ": 143,
   "Geoquímica-CSV": 1,
   "Geoquímica-XLSX": 336,
   "KML": 301,
-  "Mapa": 2062,
+  "Mapa": 2118,
   "Nuvem de pontos (LiDAR)": 56,
   "Ortofoto/raster": 56,
-  "SIG (Vetores)": 1523
+  "SIG (Vetores)": 1532
  }
 }

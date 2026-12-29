@@ -3,7 +3,7 @@ name=Acervo SIG - CPRM/SGB
 qgisMinimumVersion=3.28
 qgisMaximumVersion=4.99
 description=Busque, baixe e abra no QGIS o acervo de dados geologicos do Servico Geologico do Brasil (SGB/CPRM). / Search, download and open in QGIS the geological data collection of the Geological Survey of Brazil (SGB/CPRM).
-about=O acervo GEOSGB dentro do QGIS: 4.719 camadas e 643 GB de mapas geologicos, aerogeofisica, geoquimica, LiDAR e ortofotos.
+about=O acervo GEOSGB dentro do QGIS: 4.788 camadas e 650 GB de mapas geologicos, aerogeofisica, geoquimica, LiDAR e ortofotos.
     Encontre o que precisa por folha, projeto ou palavra-chave, ou mostre apenas o que cobre a area visivel do mapa ou um municipio.
     O download roda em segundo plano, o pacote e descompactado e voce escolhe quais camadas entram no projeto.
     Tambem entrega pronto para o mapa o que exigiria tratamento manual: converte arquivos aerogeofisicos XYZ em pontos, transforma planilhas de geoquimica em camadas e remove a moldura branca dos GeoTIFF de geofisica.
@@ -11,14 +11,14 @@ about=O acervo GEOSGB dentro do QGIS: 4.719 camadas e 643 GB de mapas geologicos
 
     Duvidas ou sugestoes? Fale comigo pelo LinkedIn: linkedin.com/in/blendabastos
 
-    The GEOSGB collection of the Geological Survey of Brazil (SGB/CPRM) inside QGIS: 4,719 layers and 643 GB of geological maps, airborne geophysics, geochemistry, LiDAR and orthophotos.
+    The GEOSGB collection of the Geological Survey of Brazil (SGB/CPRM) inside QGIS: 4,788 layers and 650 GB of geological maps, airborne geophysics, geochemistry, LiDAR and orthophotos.
     Find data by map sheet, project or keyword, or show only what covers the visible map area or a municipality.
     Downloads run in the background, packages are unzipped and you choose which layers go into the project.
     It also delivers map-ready what would otherwise need manual processing: converts airborne geophysical XYZ files into point layers, turns geochemistry spreadsheets into layers and removes the white frame from geophysics GeoTIFFs.
     The catalog and the municipality search work offline. No external dependencies.
 
     Questions or suggestions? Reach me on LinkedIn: linkedin.com/in/blendabastos
-version=1.1.0
+version=1.1.1
 author=Blenda Bastos
 email=blenda.bastos@hotmail.com
 
@@ -27,6 +27,7 @@ tracker=https://github.com/blendabastos/qgis_banco_cprm/issues
 homepage=https://github.com/blendabastos/qgis_banco_cprm
 
 changelog=1.1.1
+    - Catalogo com 69 camadas novas, entre elas os projetos aerogeofisicos 1136 e 1137. / 69 new layers in the catalog, including airborne projects 1136 and 1137.
     - Funciona tambem no QGIS 3, a partir do 3.28. / Now also works on QGIS 3, from 3.28 on.
     - Atualizar catalogo acrescenta as novidades publicadas no GEOSGB. / Updating the catalog adds what is new on GEOSGB.
     - Download interrompido nao passa mais por completo, e cada pacote tem a sua pasta. / Interrupted downloads are no longer taken as complete, and each package has its own folder.

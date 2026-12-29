@@ -1,10 +1,12 @@
 # Acervo SIG - CPRM/SGB
 
+**Português** | [English](README.en.md)
+
 Plugin de QGIS para buscar, baixar e abrir as camadas do
 [GEOSGB](https://geosgb.sgb.gov.br/downloads/), o acervo do Serviço Geológico do
 Brasil (SGB/CPRM).
 
-São **4.719 camadas e 643 GB** de mapas geológicos, aerogeofísica, geoquímica,
+São **4.788 camadas e 650 GB** de mapas geológicos, aerogeofísica, geoquímica,
 LiDAR e ortofotos. Funciona do **QGIS 3.28 ao 4**, sem dependências externas.
 
 ## O que ele faz
@@ -13,7 +15,8 @@ LiDAR e ortofotos. Funciona do **QGIS 3.28 ao 4**, sem dependências externas.
 - **Filtro espacial:** mostra só o que cobre a tela do mapa ou um município.
 - **Download em segundo plano**, com barra de progresso e botão de cancelar. O
   pacote é descompactado e você escolhe o que entra no projeto.
-- **XYZ do Geosoft** vira camada de pontos, em GeoParquet ou GeoPackage.
+- **Arquivos XYZ** de aerogeofísica viram camada de pontos, em GeoParquet ou
+  GeoPackage.
 - **Planilhas de geoquímica** viram pontos, pelas colunas de coordenada ou
   unidas ao shape das amostras.
 - **GeoTIFF de geofísica** perde a moldura branca.
@@ -47,12 +50,12 @@ a última versão.
 
 | Extensão | Pacotes | Abre como |
 |---|---:|---|
-| PDF (mapas) | 2.062 | raster, se tiver georreferência |
-| SHP | 1.525 | vetor |
-| KML / KMZ | 876 | vetor |
-| GeoTIFF | 798 | raster |
+| PDF (mapas) | 2.118 | raster, se tiver georreferência |
+| SHP | 1.534 | vetor |
+| KML / KMZ | 878 | vetor |
+| GeoTIFF | 800 | raster |
 | XLSX / CSV | 337 | tabela ou pontos |
-| XYZ | 159 | pontos, depois de convertido |
+| XYZ | 161 | pontos, depois de convertido |
 | LAS | 56 | nuvem de pontos |
 | JP2 | 56 | raster |
 
@@ -60,7 +63,7 @@ Pacotes mistos, como `Base (Vetores, Kmz e Geotif)`, contam em cada extensão.
 
 ## Limitações
 
-- **Filtro espacial:** alcança 76,8% do acervo. O restante não informa onde fica,
+- **Filtro espacial:** alcança 76,1% do acervo. O restante não informa onde fica,
   e o painel mostra quantos ficaram de fora.
 - **Conversão de XYZ:** parte dos arquivos não traz o nome das colunas ou o
   sistema de coordenadas. Confira o que o plugin deduziu antes de converter.

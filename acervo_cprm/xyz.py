@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 r"""
-xyz.py — Le o XYZ do Geosoft e produz uma tabela de pontos georreferenciada.
+xyz.py — Le o arquivo XYZ e produz uma tabela de pontos georreferenciada.
 
 Os 126 projetos aerogeofisicos do acervo somam 248 GB de .xyz descompactado,
 em 677 arquivos, com algo perto de 1,4 bilhao de pontos de aquisicao. Cada
@@ -470,7 +470,7 @@ def analisar(linhas_cru, nome_arquivo="", texto_auxiliar=""):
     esq.separador = amostra.separador
     esq.n_amostra = len(amostra.linhas)
     if esq.separador == ",":
-        esq.anotar("Campos separados por virgula (exportacao CSV do Geosoft).")
+        esq.anotar("Campos separados por virgula (exportacao em CSV).")
     if not esq.n_colunas:
         esq.avisos.append("Nenhuma linha de dados reconhecida no arquivo.")
         return esq

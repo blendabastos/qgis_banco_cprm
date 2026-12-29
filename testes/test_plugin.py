@@ -446,7 +446,7 @@ class TestePacote(unittest.TestCase):
 
     def test_xyz_entra_como_somente_download(self):
         """
-        O QGIS nao abre o XYZ do Geosoft (blocos "LI n", sem cabecalho
+        O QGIS nao abre o XYZ (blocos "LI n", sem cabecalho
         delimitado). Ele nao pode sumir da lista: o usuario baixa para abrir
         no Oasis Montaj ou converter.
         """

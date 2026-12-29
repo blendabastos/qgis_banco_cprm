@@ -2,7 +2,7 @@
 """
 dialogo_xyz.py — Escolher quais XYZ aerogeofisicos converter em pontos.
 
-O XYZ do Geosoft nao abre no QGIS, e ate agora o plugin so o deixava em disco.
+O XYZ nao abre no QGIS, e ate agora o plugin so o deixava em disco.
 Aqui ele vira tabela de pontos: uma linha por medida, com a linha de voo, a
 data e todos os canais.
 

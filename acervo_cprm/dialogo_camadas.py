@@ -102,7 +102,7 @@ class DialogoCamadas(QDialog):
             linha.setToolTip(0, f"{item.nome}\n{item.caminho.name}")
             linha.setFlags(linha.flags() | Qt.ItemFlag.ItemIsUserCheckable)
             if not item.eh_camada:
-                # Formato que o QGIS nao abre (XYZ do Geosoft, por exemplo).
+                # Formato que o QGIS nao abre (XYZ, por exemplo).
                 # Aparece para o usuario saber que veio, mas nao e selecionavel.
                 linha.setCheckState(0, Qt.CheckState.Unchecked)
                 linha.setDisabled(True)

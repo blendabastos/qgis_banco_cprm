@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-test_xyz.py — O leitor de XYZ aerogeofisico do Geosoft.
+test_xyz.py — O leitor de XYZ aerogeofisico.
 
 Quase todo teste aqui trava um defeito que existiu de verdade durante o
 desenvolvimento, ou uma peculiaridade medida nos 126 projetos do acervo. Os

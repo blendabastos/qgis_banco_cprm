@@ -8,7 +8,7 @@ precisa e grava comprimida em acervo_cprm/dados/catalogo_sig.csv.gz.
     python gerar_catalogo.py --origem "D:\\dados\\catalogo.csv"
 
 Por que so uma fatia: o catalogo completo tem 5.258 linhas e 35 colunas (5,3 MB).
-O plugin usa 4.719 linhas e 12 colunas, que comprimidas dao 174 KB — cabe no
+O plugin usa 4.788 linhas e 12 colunas, que comprimidas dao 181 KB — cabe no
 repositorio do plugin sem incomodar ninguem.
 
 O link de download ja vem verificado no catalogo, entao o plugin so precisa
@@ -59,7 +59,7 @@ COLUNAS = [
 
 # Os tipos que entram no plugin vem de `config.TIPOS_INCLUIDOS`, e nao e a
 # mesma coisa que "o QGIS abre". Os XYZ dos projetos aerogeofisicos (serie
-# 1000/3000) sao formato Geosoft, com blocos "LI n" — o QGIS nao le. Estao no
+# 1000/3000) sao texto em blocos "LI n" — o QGIS nao le. Estao no
 # catalogo porque o plugin os baixa e converte em pontos (xyz.py).
 
 

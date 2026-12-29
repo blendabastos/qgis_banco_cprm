@@ -21,7 +21,7 @@ COLUNAS_CATALOGO = [
 #: filtram por esta lista. O seletor de tipo do painel e uma lista propria, que
 #: agrupa estes tipos.
 #:
-#: Entra tambem o que o QGIS nao abre sozinho. O XYZ do Geosoft e baixado e o
+#: Entra tambem o que o QGIS nao abre sozinho. O XYZ e baixado e o
 #: plugin o converte em pontos (xyz.py), e "Mapa" e a carta geologica em PDF
 #: que acompanha
 #: cada folha — ela cai no mesmo ramo da arvore que os vetores daquela folha,
@@ -88,7 +88,7 @@ EXTENSOES_NUVEM = {".las", ".laz", ".copc.laz"}
 
 #: Formatos que ficam so como download: o QGIS nao os abre como camada.
 #:
-#: Os XYZ dos projetos aerogeofisicos (serie 1000/3000) sao formato Geosoft,
+#: Os XYZ dos projetos aerogeofisicos (serie 1000/3000) sao texto em blocos,
 #: com blocos "LI n" e sem cabecalho delimitado. O provedor de texto delimitado
 #: do QGIS nao da conta. O .xyz o plugin converte em pontos (xyz.py); o bruto
 #: e os demais ficam extraidos na pasta, para o Oasis Montaj — e o dialogo os

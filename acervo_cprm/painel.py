@@ -549,7 +549,7 @@ class PainelAcervo(QDockWidget):
         """
         Passo 3a: o pacote tem XYZ aerogeofisico? Entao ha o que converter.
 
-        O QGIS nao abre o XYZ do Geosoft, e ate a versao 0.9 o plugin apenas
+        O QGIS nao abre o XYZ, e ate a versao 0.9 o plugin apenas
         deixava o arquivo em disco. Sao 126 projetos, 248 GB de XYZ — o maior
         acervo de dados de aquisicao que o SGB publica. Convertidos, viram
         tabela de pontos com a linha de voo, a data e todos os canais.
