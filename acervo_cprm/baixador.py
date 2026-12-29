@@ -12,7 +12,10 @@ institucional, urllib falharia sem explicacao.
 """
 
 import os
+import shutil
+import time
 import zipfile
+import zlib
 from pathlib import Path
 
 from qgis.core import QgsTask, QgsMessageLog, Qgis
@@ -20,7 +23,8 @@ from qgis.PyQt.QtCore import pyqtSignal, QUrl, QEventLoop
 from qgis.PyQt.QtNetwork import QNetworkRequest, QNetworkReply
 
 from . import pacote
-from .catalogo import limpar_nome, bytes_legivel as legivel
+from .catalogo import (limpar_nome, pasta_com_id, pasta_sem_id,
+                       bytes_legivel as legivel)
 from .config import EXTENSOES_ARQUIVO_MORTO
 
 MIN_BYTES = 64          # abaixo disso e pagina de erro, nao arquivo
@@ -61,18 +65,37 @@ def caminhos_do_pacote(camada, pasta_destino):
     destino longo escolhido pelo usuario, e os nomes internos dos ZIP, que quem
     escolhe e o SGB.
 
-    Funcao pura, sem Qt: o painel a chama a cada mudanca de selecao.
+    O nome da pasta leva o ID. Ate a versao 1.1.0 era so o do arquivo, que o
+    SGB repete: baixada uma camada, a outra aparecia como "ja baixada" e abria
+    o conteudo errado. As pastas daquele tempo continuam valendo, menos as que
+    duas camadas disputavam.
+
+    Sem Qt: o painel a chama a cada mudanca de selecao.
     """
     nome = limpar_nome(camada.nome_arquivo or f"{camada.id}.zip", 90)
-    raiz = nome.rsplit(".", 1)[0] if "." in nome else nome
-    pasta = Path(pasta_destino) / limpar_nome(raiz, 80)
+    pasta = Path(pasta_destino) / pasta_com_id(camada)
+    if (not getattr(camada, "pasta_ambigua", False)
+            and not pacote.pasta_tem_conteudo(pasta)):
+        antiga = Path(pasta_destino) / pasta_sem_id(camada)
+        if pacote.pasta_tem_conteudo(antiga):
+            pasta = antiga
     return pasta / nome, pasta
 
 
-def pacote_em_disco(camada, pasta_destino) -> bool:
-    """True se o pacote ja foi baixado e extraido."""
-    _, pasta = caminhos_do_pacote(camada, pasta_destino)
-    return pacote.pasta_tem_conteudo(pasta)
+def esta_baixado(camada, pasta) -> bool:
+    """
+    O pacote desta camada esta inteiro nesta pasta?
+
+    A unica resposta a "ja baixei isto?": a ficha, o dialogo e a tarefa
+    perguntam aqui.
+    """
+    if Path(pasta).name != pasta_sem_id(camada):
+        return pacote.pasta_completa(pasta)
+    from .config import ler
+    nome = limpar_nome(camada.nome_arquivo or f"{camada.id}.zip", 90)
+    if Path(nome).suffix.lower() not in EXTENSOES_ARQUIVO_MORTO:
+        nome = ""
+    return pacote.pasta_completa(pasta, nome, zip_guardado=ler("manter_zip"))
 
 
 class TarefaBaixar(QgsTask):
@@ -101,6 +124,8 @@ class TarefaBaixar(QgsTask):
         self.arquivo, self.pasta_extraida = caminhos_do_pacote(
             camada, pasta_destino)
         self.pasta = self.pasta_extraida
+        self.parcial = self.arquivo.with_name(
+            self.arquivo.name + pacote.PARCIAL)
         # nomes antigos, mantidos para nao quebrar quem ja os usava
         self.zip_path = self.arquivo
         self.nome_zip = self.arquivo.name
@@ -111,9 +136,7 @@ class TarefaBaixar(QgsTask):
 
     def run(self) -> bool:
         try:
-            if self.forcar:
-                self._limpar_pasta()
-            elif self._ja_extraido():
+            if not self.forcar and self._ja_extraido():
                 registrar(f"[{self.camada.id}] ja estava em disco: "
                           f"{self.pasta_extraida}")
                 # Ainda assim passa pelo alfa: o pacote pode ter sido baixado
@@ -123,23 +146,19 @@ class TarefaBaixar(QgsTask):
                 return True
 
             pacote.criar_pasta(self.pasta)
-            if self.forcar or not self._arquivo_utilizavel():
+            aproveitar = not self.forcar and self._arquivo_utilizavel()
+            self._limpar_pasta(manter_download=aproveitar)
+            if not aproveitar:
                 self._baixar()
             if self.isCanceled():
                 return False
 
             self.setProgress(88)
-            if self._e_pacote_a_extrair():
-                pacote.extrair(self.arquivo, self.pasta_extraida,
-                               progresso=self._progresso_extracao)
+            extrair = self._e_pacote_a_extrair(self.parcial)
+            if extrair:
+                self._extrair()
                 if self.isCanceled():
                     return False
-                from .config import ler
-                if not ler("manter_zip"):
-                    try:
-                        os.remove(pacote.caminho_longo(self.arquivo))
-                    except OSError:
-                        pass
             else:
                 # .las, .jp2, .xlsx: nao ha o que extrair, o arquivo ja esta
                 # na pasta do pacote.
@@ -147,6 +166,8 @@ class TarefaBaixar(QgsTask):
                           f"{self.arquivo.name}")
 
             self._tirar_moldura_branca()
+            from .config import ler
+            self._concluir(guardar=not extrair or ler("manter_zip"))
             self.setProgress(100)
             return True
 
@@ -155,45 +176,133 @@ class TarefaBaixar(QgsTask):
             registrar(f"[{self.camada.id}] {e}", Qgis.MessageLevel.Critical)
             return False
 
-    def _limpar_pasta(self):
+    def _limpar_pasta(self, manter_download: bool = False):
         """
-        Esvazia a pasta do pacote antes de rebaixar.
+        Esvazia a pasta do pacote antes de baixar ou de extrair de novo.
 
         Sem isto, sobra o lixo da tentativa anterior — foi assim que um .xlsx
         extraido por engano deixou [Content_Types].xml e xl/ para tras.
-        """
-        import shutil
-        alvo = Path(pacote.caminho_longo(self.pasta_extraida))
-        if alvo.is_dir():
-            shutil.rmtree(alvo, ignore_errors=True)
-        registrar(f"[{self.camada.id}] pasta limpa para rebaixar")
 
-    def _e_pacote_a_extrair(self) -> bool:
+        O `.parcial` e criado ANTES de apagar: se o QGIS fechar no meio da
+        limpeza, a metade que restou nao pode passar por pacote inteiro.
+        """
+        if not self._sobras():
+            return
+        with open(pacote.caminho_longo(self.parcial),
+                  "ab" if manter_download else "wb"):
+            pass
+        for nome in self._sobras():
+            alvo = pacote.caminho_longo(self.pasta_extraida / nome)
+            if os.path.isdir(alvo):
+                shutil.rmtree(alvo, ignore_errors=True)
+            else:
+                self._apagar(alvo)
+        registrar(f"[{self.camada.id}] pasta limpa")
+
+    def _sobras(self) -> list:
+        """O que ha na pasta alem do arquivo em download."""
+        try:
+            nomes = os.listdir(pacote.caminho_longo(self.pasta_extraida))
+        except OSError:
+            return []
+        return [n for n in nomes if n != self.parcial.name]
+
+    def _descartar_parcial(self):
+        """
+        Joga fora um download que nao serve.
+
+        Se sobrou outra coisa na pasta (arquivo aberto no QGIS nao se deixa
+        apagar), o `.parcial` fica, vazio: sem ele, a sobra contaria como
+        pacote baixado.
+        """
+        if self._sobras():
+            with open(pacote.caminho_longo(self.parcial), "wb"):
+                pass
+        else:
+            self._apagar(self.parcial)
+
+    def _extrair(self):
+        try:
+            pacote.extrair(self.parcial, self.pasta_extraida,
+                           progresso=self._progresso_extracao)
+        except (pacote.PacoteCorrompido, zipfile.BadZipFile, zlib.error,
+                EOFError) as e:
+            # Tem o tamanho certo e nao abre: aproveita-lo na proxima
+            # tentativa repetiria o erro para sempre.
+            self._descartar_parcial()
+            raise ErroDownload(f"o pacote veio corrompido ({e}); "
+                               f"baixe de novo") from e
+
+    def _concluir(self, guardar: bool):
+        """
+        Tira o `.parcial` do caminho: daqui em diante o pacote esta baixado.
+
+        Tenta por alguns segundos porque antivirus e indexador abrem arquivo
+        recem-gravado, e o Windows recusa apagar ou renomear enquanto isso.
+        """
+        parcial = pacote.caminho_longo(self.parcial)
+        final = self.arquivo
+        if (final.suffix.lower() in EXTENSOES_ARQUIVO_MORTO
+                and pacote.e_pdf(self.parcial)):
+            # Com `.zip` no nome, nem o plugin nem o leitor de PDF o abrem.
+            final = final.with_suffix(".pdf")
+        for tentativa in range(10):
+            try:
+                if guardar:
+                    os.replace(parcial, pacote.caminho_longo(final))
+                else:
+                    os.remove(parcial)
+                return
+            except OSError as e:
+                erro = e
+                time.sleep(0.3)
+        raise ErroDownload(
+            f"outro programa está usando {self.parcial.name}; "
+            f"tente de novo em instantes ({erro})")
+
+    def _e_pacote_a_extrair(self, conteudo=None) -> bool:
         """
         Verdadeiro so para arquivo morto de verdade.
 
-        Exige as DUAS coisas: extensao de arquivo morto e conteudo de zip.
+        Exige as DUAS coisas: extensao de arquivo morto e conteudo de zip (ou
+        de RAR, que o SGB publica com nome `.zip` em 43 pacotes).
         So o conteudo nao basta — .xlsx, .docx e .kmz sao zip por dentro, e
         extrair uma planilha espalha [Content_Types].xml, _rels/ e xl/ na pasta
         e apaga a planilha em seguida. Extensao vazia tambem passa: ha pacote
         no acervo sem sufixo no nome do servidor.
+
+        `conteudo` e onde o arquivo esta agora: durante o download o nome no
+        disco termina em `.parcial`, e a extensao que vale e a do servidor.
         """
         ext = self.arquivo.suffix.lower()
         if ext and ext not in EXTENSOES_ARQUIVO_MORTO:
             return False
-        return zipfile.is_zipfile(pacote.caminho_longo(self.arquivo))
+        conteudo = conteudo or self.arquivo
+        return (zipfile.is_zipfile(pacote.caminho_longo(conteudo))
+                or pacote.rar_extraivel(conteudo))
 
     def _ja_extraido(self) -> bool:
-        return pacote.pasta_tem_conteudo(self.pasta_extraida)
+        return esta_baixado(self.camada, self.pasta_extraida)
 
     def _arquivo_utilizavel(self) -> bool:
-        """Um download completo de uma tentativa anterior evita rebaixar."""
+        """
+        Um download completo de uma tentativa anterior evita rebaixar.
+
+        So quando o catalogo diz o tamanho: sem ele nao ha como distinguir o
+        arquivo inteiro do cortado.
+        """
+        esperado = self.camada.tamanho_bytes
+        if esperado <= MIN_BYTES:
+            return False
+        parcial = pacote.caminho_longo(self.parcial)
+        # Ate a versao 1.1.0 o ZIP ja tinha o nome final durante a extracao.
+        antigo = pacote.caminho_longo(self.arquivo)
         try:
-            tam = os.path.getsize(pacote.caminho_longo(self.arquivo))
+            if not os.path.exists(parcial) and os.path.exists(antigo):
+                os.replace(antigo, parcial)
+            return os.path.getsize(parcial) == esperado
         except OSError:
             return False
-        esperado = self.camada.tamanho_bytes
-        return tam > MIN_BYTES and (not esperado or tam == esperado)
 
     def _progresso_extracao(self, feitos, total):
         if total:
@@ -247,7 +356,7 @@ class TarefaBaixar(QgsTask):
     def _baixar(self):
         from qgis.core import QgsNetworkAccessManager
 
-        parcial = self.arquivo.with_name(self.arquivo.name + ".parcial")
+        parcial = self.parcial
         pedido = QNetworkRequest(QUrl(self.camada.link))
         pedido.setAttribute(QNetworkRequest.Attribute.RedirectPolicyAttribute,
                             QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy)
@@ -292,11 +401,11 @@ class TarefaBaixar(QgsTask):
             drenar()
 
         if self.isCanceled():
-            self._apagar(parcial)
+            self._descartar_parcial()
             raise ErroDownload("cancelado")
 
         if resposta.error() != QNetworkReply.NetworkError.NoError:
-            self._apagar(parcial)
+            self._descartar_parcial()
             raise ErroDownload(f"rede: {resposta.errorString()}")
 
         codigo = resposta.attribute(
@@ -306,7 +415,7 @@ class TarefaBaixar(QgsTask):
         # Link morto do RiGeo nao da erro: responde HTTP 200 com a pagina do
         # DSpace. Sem esta checagem, isso vira um .zip de 3 KB.
         if estado["escrito"] < MIN_BYTES or _parece_html(estado["cabecalho"], tipo):
-            self._apagar(parcial)
+            self._descartar_parcial()
             raise ErroDownload(
                 f"o servidor devolveu uma pagina, nao o arquivo "
                 f"(HTTP {codigo}, {tipo or 'sem tipo'})")
@@ -315,12 +424,10 @@ class TarefaBaixar(QgsTask):
         # como bom, e nunca mais e tentado.
         esperado = estado["total"]
         if esperado and estado["escrito"] != esperado:
-            self._apagar(parcial)
+            self._descartar_parcial()
             raise ErroDownload(
                 f"download incompleto: {estado['escrito']:,} de {esperado:,} bytes")
 
-        os.replace(pacote.caminho_longo(parcial),
-                   pacote.caminho_longo(self.arquivo))
         self._bytes = estado["escrito"]
         registrar(f"[{self.camada.id}] {estado['escrito']/2**20:.1f} MB "
                   f"-> {self.arquivo}")

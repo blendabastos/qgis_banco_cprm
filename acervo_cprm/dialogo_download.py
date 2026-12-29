@@ -45,8 +45,8 @@ class DialogoDownload(QDialog):
         self._montar()
 
     def _esta_em_disco(self) -> bool:
-        from . import pacote
-        return pacote.pasta_tem_conteudo(self.pasta_extraida)
+        from .baixador import esta_baixado
+        return esta_baixado(self.camada, self.pasta_extraida)
 
     def _contar_abriveis(self) -> int:
         """
@@ -101,6 +101,8 @@ class DialogoDownload(QDialog):
                 "Este pacote <b>já está baixado</b>, mas <b>nada nele abre no "
                 "QGIS</b> como camada — é o caso da carta em PDF sem "
                 "georreferencia. Dá para abrir a pasta e usá-lo fora do QGIS.")
+            aviso.setWordWrap(True)
+            leiaute.addWidget(aviso)
         elif self.ja_em_disco:
             aviso = QLabel(
                 "Este pacote <b>já está baixado</b>. Nada será transferido de "

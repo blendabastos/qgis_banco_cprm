@@ -164,6 +164,8 @@ PADROES = {
     "destino": "",             # vazio -> Documentos/Acervo CPRM
     "adicionar_ao_projeto": True,
     "manter_zip": False,       # apagar o .zip depois de extrair
+    # Qual catalogo embutido estava em uso no ultimo "Atualizar catalogo".
+    "catalogo_base": "",
     # O catalogo completo mora no proprio repositorio do plugin, que e publico.
     # Tem de ser publico: raw.githubusercontent nao serve repositorio privado
     # sem token, e "Atualizar catalogo" responderia 404 para todo mundo.

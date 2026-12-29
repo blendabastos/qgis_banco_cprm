@@ -76,6 +76,14 @@ def caminho_longo(p) -> str:
 
 # ─── Nomes dentro do ZIP ─────────────────────────────────────────────────────
 
+#: As letras e sinais fora do ASCII que aparecem em nome escrito em portugues.
+_PORTUGUES = frozenset("áéíóúâêôãõçàüÁÉÍÓÚÂÊÔÃÕÇÀÜºª°–—")
+
+
+def _parece_portugues(nome: str) -> bool:
+    return all(c.isascii() or c in _PORTUGUES for c in nome)
+
+
 def nome_corrigido(info: zipfile.ZipInfo) -> str:
     """
     Devolve o nome do membro com os acentos certos.
@@ -95,10 +103,31 @@ def nome_corrigido(info: zipfile.ZipInfo) -> str:
     de que os bytes eram UTF-8, ja que sequencia multibyte valida nao acontece
     por acaso. Qualquer outro palpite (cp1252, latin-1) sempre "funciona" e
     transformaria o primeiro caso em lixo.
+
+    - **cp850**, o DOS em portugues, em 33 pacotes de geoquimica. Coincide com
+      o cp437 em quase toda letra, menos em "ã", "õ" e nas maiusculas
+      acentuadas: "São_Sebastião" vira "S╞o_Sebasti╞o". So entra quando o nome
+      tem simbolo que o portugues nao usa e a troca o elimina.
     """
-    nome = info.filename
-    if info.flag_bits & 0x800 or nome.isascii():
+    if info.flag_bits & 0x800:
+        return info.filename
+    return _acentos_certos(info.filename)
+
+
+def _acentos_certos(nome: str) -> str:
+    if nome.isascii():
         return nome
+    corrigido = _utf8_sem_flag(nome)
+    if _parece_portugues(corrigido):
+        return corrigido
+    try:
+        em_cp850 = nome.encode("cp437").decode("cp850")
+    except UnicodeError:
+        return corrigido
+    return em_cp850 if _parece_portugues(em_cp850) else corrigido
+
+
+def _utf8_sem_flag(nome: str) -> str:
     try:
         bruto = nome.encode("cp437")
     except UnicodeEncodeError:
@@ -148,6 +177,39 @@ def pasta_tem_conteudo(pasta) -> bool:
         return False
 
 
+#: O arquivo baixado so perde este final quando o pacote esta pronto para uso,
+#: ja extraido. E o que separa "baixado" de "parou no meio": uma marca a parte
+#: poderia ser apagada, esta e o proprio arquivo.
+PARCIAL = ".parcial"
+
+
+def pasta_completa(pasta, zip_de_antes: str = "",
+                   zip_guardado: bool = False) -> bool:
+    """
+    A pasta tem um pacote inteiro, e nao o resto de um download interrompido?
+
+    `zip_de_antes` e o nome do ZIP numa pasta feita ate a versao 1.1.0, que o
+    apagava depois de extrair e nao usava `.parcial` na extracao: ali, o ZIP
+    ter sobrado e o sinal de que ela parou — a nao ser que o usuario tenha
+    pedido para guarda-lo (`zip_guardado`). O RAR e o PDF com nome `.zip`
+    contam sempre: aquela versao nao sabia o que fazer com eles.
+    """
+    if not pasta_tem_conteudo(pasta):
+        return False
+    try:
+        nomes = os.listdir(caminho_longo(pasta))
+    except OSError:
+        return False
+    if any(n.endswith(PARCIAL) for n in nomes):
+        return False
+    if zip_de_antes not in nomes:
+        return True
+    sobra = Path(pasta) / zip_de_antes
+    if rar_extraivel(sobra) or e_pdf(sobra):
+        return False
+    return zip_guardado or not zipfile.is_zipfile(caminho_longo(sobra))
+
+
 def criar_pasta(caminho: Path):
     """
     mkdir -p, SEMPRE com o prefixo de caminho longo.
@@ -158,6 +220,96 @@ def criar_pasta(caminho: Path):
     que e onde os testes rodam. Tudo que escreve em disco passa por aqui.
     """
     os.makedirs(caminho_longo(caminho), exist_ok=True)
+
+
+class PacoteCorrompido(Exception):
+    """O arquivo chegou com o tamanho certo e nao abre."""
+
+
+def e_pdf(caminho) -> bool:
+    """Pelo conteudo: a carta 4574 e um PDF que o SGB publica como `.zip`."""
+    try:
+        with open(caminho_longo(caminho), "rb") as f:
+            return f.read(5) == b"%PDF-"
+    except OSError:
+        return False
+
+
+def rar_extraivel(caminho) -> bool:
+    """
+    E um RAR, e o GDAL deste QGIS sabe ler RAR?
+
+    O SGB publica 43 pacotes com nome `.zip` que por dentro sao RAR. O Python
+    nao le esse formato; o GDAL le, por `/vsirar/`, quando foi compilado com a
+    libarchive — e o caso do QGIS para Windows. Onde nao for, a resposta e
+    False e o arquivo fica guardado como veio.
+    """
+    try:
+        with open(caminho_longo(caminho), "rb") as f:
+            if f.read(6) != b"Rar!\x1a\x07":
+                return False
+        from osgeo import gdal
+        return "/vsirar/" in gdal.GetFileSystemsPrefixes()
+    except (OSError, ImportError, AttributeError):
+        return False
+
+
+def _membros_do_rar(raiz: str) -> list:
+    """[(nome, tamanho)] dos arquivos, na ordem em que estao gravados."""
+    from osgeo import gdal
+    membros = []
+    try:
+        pasta = gdal.OpenDir(raiz, -1)
+        if pasta is not None:
+            while True:
+                item = gdal.GetNextDirEntry(pasta)
+                if item is None:
+                    break
+                if not item.IsDirectory():
+                    membros.append((item.name, item.size))
+            gdal.CloseDir(pasta)
+    except RuntimeError as e:
+        raise PacoteCorrompido(str(e)) from e
+    if not membros:
+        raise PacoteCorrompido("nenhum arquivo dentro do RAR")
+    return membros
+
+
+def _extrair_rar(origem: Path, destino: Path, progresso=None):
+    from osgeo import gdal
+    # As chaves dizem onde termina o nome do RAR: durante o download ele acaba
+    # em `.parcial`, e pela extensao o GDAL nao o reconheceria.
+    raiz = "/vsirar/{" + caminho_longo(origem) + "}"
+    membros = _membros_do_rar(raiz)
+    for n, (nome, tamanho) in enumerate(membros, 1):
+        alvo = _seguro(destino, _acentos_certos(nome))
+        if alvo is None:
+            continue
+        criar_pasta(alvo.parent)
+        lidos = 0
+        try:
+            entrada = gdal.VSIFOpenL(f"{raiz}/{nome}", "rb")
+        except RuntimeError as e:
+            raise PacoteCorrompido(str(e)) from e
+        if entrada is None:
+            raise PacoteCorrompido(nome)
+        try:
+            with open(caminho_longo(alvo), "wb") as saida:
+                while lidos < tamanho:
+                    try:
+                        bloco = gdal.VSIFReadL(1, 1 << 20, entrada)
+                    except RuntimeError as e:
+                        raise PacoteCorrompido(str(e)) from e
+                    if not bloco:
+                        break
+                    saida.write(bloco)
+                    lidos += len(bloco)
+        finally:
+            gdal.VSIFCloseL(entrada)
+        if lidos != tamanho:
+            raise PacoteCorrompido(f"{nome}: {lidos} de {tamanho} bytes")
+        if progresso:
+            progresso(n, len(membros))
 
 
 def extrair(zip_path: Path, destino: Path, progresso=None) -> Path:
@@ -175,6 +327,9 @@ def extrair(zip_path: Path, destino: Path, progresso=None) -> Path:
     """
     destino = Path(destino)
     criar_pasta(destino)
+    if rar_extraivel(zip_path):
+        _extrair_rar(zip_path, destino, progresso)
+        return destino
 
     with zipfile.ZipFile(caminho_longo(zip_path)) as z:
         membros = [i for i in z.infolist() if not i.is_dir()]

@@ -63,11 +63,47 @@ OPCOES = ["COMPRESS=DEFLATE", "PREDICTOR=2", "TILED=YES", "BIGTIFF=IF_SAFER"]
 LIMITE_PIXELS = 60_000_000
 
 
+#: Quanto de um lado da imagem precisa ser branco SEGUIDO para ser moldura.
+#:
+#: Medido em 75 mapas de 9 projetos: o maior trecho branco vai de 82% a 100% do
+#: lado. Um dado branco que encosta na beirada ocupa so um pedacinho.
+TRECHO_MINIMO = 0.10
+
+
+def _maior_trecho(branco) -> int:
+    """O comprimento da maior sequencia de True."""
+    import numpy as np
+    saltos = np.diff(np.concatenate(([0], branco.astype(np.int8), [0])))
+    inicios = np.flatnonzero(saltos == 1)
+    if not len(inicios):
+        return 0
+    return int((np.flatnonzero(saltos == -1) - inicios).max())
+
+
+def tem_moldura_branca(ds) -> bool:
+    """
+    Algum lado da imagem tem um trecho longo de branco?
+
+    Ja olhou so o pixel do canto superior esquerdo. No projeto 1137 o dado
+    encosta justamente nele, e 8 dos 18 mapas ficavam com o retangulo branco.
+    """
+    w, h = ds.RasterXSize, ds.RasterYSize
+    # Linhas antes de colunas: o arquivo e gravado por linha, e ler uma coluna
+    # percorre ele inteiro.
+    for x, y, larg, alt in ((0, 0, w, 1), (0, h - 1, w, 1),
+                            (0, 0, 1, h), (w - 1, 0, 1, h)):
+        lado = ds.ReadAsArray(x, y, larg, alt)
+        branco = (lado == BRANCO).all(axis=0).ravel()
+        if _maior_trecho(branco) >= max(1, TRECHO_MINIMO * len(branco)):
+            return True
+    return False
+
+
 def precisa_de_alfa(caminho) -> bool:
     """
     True se vale a pena mexer: GeoTIFF RGB de 8 bits, sem alfa, com fundo branco.
 
-    Barato de responder — le so os metadados e o canto da imagem.
+    Barato de responder — le so os metadados e a beirada da imagem.
     """
     from osgeo import gdal
     try:
@@ -87,8 +123,7 @@ def precisa_de_alfa(caminho) -> bool:
             return False              # o arquivo ja declara o fundo
         if ds.RasterXSize * ds.RasterYSize > LIMITE_PIXELS:
             return False
-        canto = ds.ReadAsArray(0, 0, 1, 1)
-        return bool((canto[:, 0, 0] == BRANCO).all())
+        return tem_moldura_branca(ds)
     finally:
         ds = None
 

@@ -17,7 +17,8 @@ from . import catalogo as cat
 from . import folhas
 from . import municipios
 from . import config, pacote
-from .baixador import TarefaBaixar, caminhos_do_pacote, registrar
+from .baixador import (TarefaBaixar, caminhos_do_pacote, esta_baixado,
+                       registrar)
 from .dialogo_camadas import DialogoCamadas
 from .dialogo_download import DialogoDownload
 from .dialogo_xyz import DialogoXyz
@@ -158,10 +159,12 @@ class PainelAcervo(QDockWidget):
         b_pasta = QPushButton("Pasta de destino…")
         b_pasta.clicked.connect(self.escolher_destino)
         rodape.addWidget(b_pasta)
-        b_atualizar = QPushButton("Atualizar catálogo")
-        b_atualizar.setToolTip("Baixa a versão mais recente do repositório")
-        b_atualizar.clicked.connect(self.atualizar_catalogo)
-        rodape.addWidget(b_atualizar)
+        self.b_atualizar = QPushButton("Atualizar catálogo")
+        self.b_atualizar.setToolTip(
+            "Baixa o catálogo do repositório e acrescenta o que o SGB\n"
+            "publicou no site desde então")
+        self.b_atualizar.clicked.connect(lambda: self.atualizar_catalogo())
+        rodape.addWidget(self.b_atualizar)
         leiaute.addLayout(rodape)
 
         self.arvore = QTreeWidget()
@@ -184,10 +187,10 @@ class PainelAcervo(QDockWidget):
     # ─── catalogo ────────────────────────────────────────────────────────────
 
     def carregar_catalogo(self):
-        atualizado = config.pasta_catalogo_atualizado()
-        origem = atualizado if atualizado.exists() else None
         try:
-            self.camadas = cat.carregar(origem)
+            self.camadas = cat.carregar_com_copia(
+                config.pasta_catalogo_atualizado(),
+                config.ler("catalogo_base"))
         except Exception as e:
             self.camadas = []
             self._aviso(f"Não foi possível ler o catálogo: {e}", Qgis.MessageLevel.Critical)
@@ -219,7 +222,7 @@ class PainelAcervo(QDockWidget):
         total = sum(c.tamanho_bytes for c in visiveis)
         self.resumo.setText(
             f"{len(visiveis)} de {len(self.camadas)} camadas · "
-            f"{total/2**30:.1f} GB{nota}")
+            f"{cat.bytes_legivel(total) if total else '0 B'}{nota}")
         # Com busca ativa a arvore fica curta: expandir ajuda a ver o resultado.
         if termo.strip():
             self.arvore.expandAll()
@@ -425,7 +428,7 @@ class PainelAcervo(QDockWidget):
             return
 
         destino = self._pasta_do_pacote(camada)
-        baixado = self._ja_baixado(destino)
+        baixado = esta_baixado(camada, destino)
         self.detalhe.setText(
             f"<b>{camada.titulo}</b><br>"
             f"{config.rotulo(camada.tipo)} · {camada.tamanho_legivel}"
@@ -435,10 +438,6 @@ class PainelAcervo(QDockWidget):
     def _pasta_do_pacote(self, camada) -> Path:
         """Onde o pacote fica depois de extraido."""
         return caminhos_do_pacote(camada, config.pasta_destino())[1]
-
-    @staticmethod
-    def _ja_baixado(pasta_extraida: Path) -> bool:
-        return pacote.pasta_tem_conteudo(pasta_extraida)
 
     def _limpar_tarefas(self):
         """
@@ -479,13 +478,15 @@ class PainelAcervo(QDockWidget):
             return
 
         if dialogo.ja_em_disco and not dialogo.rebaixar:
-            # Nada a transferir: vai direto para a selecao de camadas.
-            #
-            # Ja passou pela tarefa aqui, para dar a banda alfa a pacotes
-            # baixados antes de ela existir. Nao vale: e um caminho permanente
-            # no codigo para resolver uma migracao de uma vez so. Quem tiver um
-            # pacote antigo usa o "Baixar de novo" do proprio dialogo.
-            if dialogo.adicionar_depois:
+            # Nada a transferir: vai direto para a selecao de camadas. Menos o
+            # Geotiff de geofisica, que passa pela tarefa para tirar a moldura
+            # branca que uma versao anterior deixou — o 1137 tem 2,1 GB, e
+            # baixar tudo de novo so por isso nao se pede a ninguem.
+            if not dialogo.adicionar_depois:
+                return
+            if camada.tipo == config.TIPO_COM_MOLDURA_BRANCA:
+                self._baixar(camada, destino, True)
+            else:
                 self._apos_baixar(str(extraida), camada)
             return
 
@@ -502,8 +503,12 @@ class PainelAcervo(QDockWidget):
             return
 
         tarefa = TarefaBaixar(camada, destino, forcar=forcar)
-        self._abrir_barra(tarefa, f"Baixando {camada.titulo[:70]}",
-                          f"conectando… · {camada.tamanho_legivel}")
+        if not forcar and esta_baixado(camada, tarefa.pasta_extraida):
+            self._abrir_barra(tarefa, f"Preparando {camada.titulo[:70]}",
+                              "conferindo a moldura branca…")
+        else:
+            self._abrir_barra(tarefa, f"Baixando {camada.titulo[:70]}",
+                              f"conectando… · {camada.tamanho_legivel}")
         tarefa.concluido.connect(
             lambda pasta, c=camada, add=adicionar_depois:
                 self._apos_baixar(pasta, c, add))
@@ -755,9 +760,13 @@ class PainelAcervo(QDockWidget):
             juntar=juntar and not ja_convertido,
             prontos=prontos)
         msg = f"{len(adicionadas)} camadas adicionadas"
-        if juntar:
+        # Pelo que foi convertido, e nao pelo que estava marcado: as opcoes
+        # valem para tabelas, e a selecao pode nao ter nenhuma.
+        convertidas = [i for i in selecionadas if id(i) in prontos]
+        juntadas = [i for i in convertidas if juntar and i.juncao]
+        if juntadas:
             msg += " (análises juntadas ao shape das amostras)"
-        if em_pontos:
+        if len(convertidas) > len(juntadas):
             msg += f" (tabelas espacializadas em {crs_authid})"
         if avisos:
             msg += (f", {len(avisos)} tabelas não converteram e entraram "
@@ -790,38 +799,53 @@ class PainelAcervo(QDockWidget):
             self._aviso(f"Destino: {novo}")
 
     def atualizar_catalogo(self):
-        """Baixa o catalogo completo do repositorio e reduz para a fatia SIG."""
-        from qgis.core import QgsNetworkAccessManager
-        from qgis.PyQt.QtCore import QUrl, QEventLoop
-        from qgis.PyQt.QtNetwork import QNetworkRequest, QNetworkReply
+        """O catalogo do repositorio mais as novidades do site do SGB."""
+        from .tarefa_catalogo import TarefaAtualizarCatalogo
 
-        url = config.ler("url_catalogo")
-        self._aviso("Baixando catálogo…")
-        pedido = QNetworkRequest(QUrl(url))
-        pedido.setAttribute(
-            QNetworkRequest.Attribute.RedirectPolicyAttribute,
-            QNetworkRequest.RedirectPolicy.NoLessSafeRedirectPolicy)
-        resposta = QgsNetworkAccessManager.instance().get(pedido)
-        laco = QEventLoop()
-        resposta.finished.connect(laco.quit)
-        laco.exec()
-
-        if resposta.error() != QNetworkReply.NetworkError.NoError:
-            self._aviso(f"Não consegui baixar o catálogo: "
-                        f"{resposta.errorString()}. Seguindo com o embutido.",
-                        Qgis.MessageLevel.Warning)
-            return
         try:
-            enxuto = cat.filtrar_sig_do_catalogo_completo(bytes(resposta.readAll()))
-            alvo = config.pasta_catalogo_atualizado()
-            alvo.write_bytes(enxuto)
-        except Exception as e:
-            self._aviso(f"O catálogo baixado não serviu ({e}). "
-                        f"Seguindo com o embutido.", Qgis.MessageLevel.Warning)
-            return
+            tarefa = TarefaAtualizarCatalogo(
+                config.ler("url_catalogo"), config.pasta_catalogo_atualizado())
+        except OSError as e:
+            self._aviso(f"Não consigo gravar o catálogo: {e}",
+                        Qgis.MessageLevel.Critical)
+            return None
+        self.b_atualizar.setEnabled(False)      # uma atualizacao por vez
+        self._abrir_barra(tarefa, "Atualizando o catálogo")
+        tarefa.concluido.connect(lambda t=tarefa: self._apos_atualizar(t))
+        tarefa.falhou.connect(self._apos_falhar_catalogo)
+        self.tarefas.append(tarefa)
+        self._iniciar_tarefa(tarefa)
+        return tarefa
+
+    def _apos_atualizar(self, tarefa):
+        self._fechar_barra()
+        self.b_atualizar.setEnabled(True)
+        novidades, sem_link = tarefa.novidades, len(tarefa.sem_link)
+        erro_do_site = tarefa.erro_do_site
+        self._limpar_tarefas()
+        config.gravar("catalogo_base", cat.assinatura_do_embutido())
         self.carregar_catalogo()
-        self._aviso(f"Catálogo atualizado: {len(self.camadas)} camadas",
-                    Qgis.MessageLevel.Success)
+        msg = f"Catálogo atualizado: {len(self.camadas)} camadas"
+        if novidades:
+            msg += f", {novidades} delas novidades do site do SGB"
+        if sem_link:
+            msg += (f". {sem_link} itens novos do site não puderam ser "
+                    f"incluídos; veja o registro de mensagens")
+        if erro_do_site:
+            msg += (f". Não consegui conferir as novidades no site do SGB: "
+                    f"{erro_do_site}")
+        self._aviso(msg, Qgis.MessageLevel.Warning if sem_link or erro_do_site
+                    else Qgis.MessageLevel.Success)
+
+    def _apos_falhar_catalogo(self, mensagem: str):
+        self._fechar_barra()
+        self.b_atualizar.setEnabled(True)
+        self._limpar_tarefas()
+        if mensagem == "cancelado":
+            self._aviso("Atualização cancelada; o catálogo segue como estava")
+            return
+        self._aviso(f"Não consegui atualizar o catálogo: {mensagem}. "
+                    f"Seguindo com o que já estava.", Qgis.MessageLevel.Warning)
 
     def _menu_contexto(self, ponto):
         camada = self._camada_selecionada()

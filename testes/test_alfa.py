@@ -67,6 +67,37 @@ class TesteDeteccao(unittest.TestCase):
         p = gravar_rgb(self.tmp / "a.tif", mapa_com_moldura())
         self.assertTrue(alfa.precisa_de_alfa(p))
 
+    def test_dado_no_canto_nao_esconde_a_moldura(self):
+        """
+        O caso do 1137: o dado encosta no canto superior esquerdo, e a regra
+        antiga, que so olhava aquele pixel, deixava o retangulo branco.
+        """
+        a = mapa_com_moldura()
+        a[:, :10, :8] = 77
+        p = gravar_rgb(self.tmp / "eU.tif", a)
+        self.assertTrue(alfa.precisa_de_alfa(p))
+        self.assertTrue(alfa.aplicar(p))
+        mascara = gdal.Open(str(p)).ReadAsArray()[3]
+        self.assertEqual(mascara[0, 0], 255)      # dado
+        self.assertEqual(mascara[0, -1], 0)       # moldura
+        self.assertEqual(mascara[-1, 0], 0)
+
+    def test_moldura_num_lado_so(self):
+        for fatia in (np.s_[:, 0, :], np.s_[:, -1, :],
+                      np.s_[:, :, 0], np.s_[:, :, -1]):
+            a = np.full((3, 40, 30), 77, dtype=np.uint8)
+            a[fatia] = 255
+            self.assertTrue(alfa.precisa_de_alfa(
+                gravar_rgb(self.tmp / "lado.tif", a)))
+
+    def test_dado_branco_encostado_na_beirada_continua_opaco(self):
+        """Mapa que enche o quadro: um pedacinho branco e anomalia."""
+        a = np.full((3, 100, 100), 77, dtype=np.uint8)
+        a[:, 0:4, 40:48] = 255
+        a[:, 0:2, 0:3] = 255                      # inclusive no canto
+        p = gravar_rgb(self.tmp / "cheio.tif", a)
+        self.assertFalse(alfa.precisa_de_alfa(p))
+
     def test_ignora_quem_ja_tem_quatro_bandas(self):
         """Rodar duas vezes nao pode empilhar bandas."""
         p = gravar_rgb(self.tmp / "b.tif", mapa_com_moldura(), bandas_extras=1)
@@ -78,8 +109,8 @@ class TesteDeteccao(unittest.TestCase):
         self.assertFalse(alfa.precisa_de_alfa(p))
 
     def test_ignora_raster_sem_moldura_branca(self):
-        a = mapa_com_moldura()
-        a[:, 0, 0] = (10, 20, 30)
+        a = np.full((3, 40, 30), 77, dtype=np.uint8)
+        a[:, 18:22, 12:16] = 255          # branco so no meio do dado
         p = gravar_rgb(self.tmp / "d.tif", a)
         self.assertFalse(alfa.precisa_de_alfa(p))
 

@@ -65,8 +65,9 @@ no topo do mapa e botão de cancelar.
 Cada pacote ganha uma pasta própria direto ali, e é ela que responde "já baixei
 isto?".
 
-**Atualizar catálogo** — busca a versão mais recente no repositório. Se falhar,
-o plugin segue com o catálogo embutido.
+**Atualizar catálogo** — busca a versão mais recente no repositório e acrescenta
+o que o SGB publicou no site desde então. Se falhar, o plugin segue com o
+catálogo que já estava em uso.
 
 > A lista fica por último no painel, e é de propósito: ancorado à direita, o
 > painel tem a altura da janela do QGIS, e com a ficha e os botões no rodapé
@@ -110,11 +111,12 @@ vetorial de pontos, uma feição por estação de medida.
 ### Espacialização de planilhas de geoquímica
 
 Gera camada de pontos a partir das colunas de coordenada de tabelas `.xlsx`,
-`.xls` e `.csv` sem shapefile associado — 129 dos 337 pacotes de geoquímica do
+`.xls` e `.csv` sem shapefile associado — 132 dos 337 pacotes de geoquímica do
 acervo.
 
-- **Entrada:** colunas `LATITUDE`/`LONGITUDE` (ou `LAT`/`LON`, `X`/`Y`,
-  `UTM_E`/`UTM_N`), uma camada por aba da planilha.
+- **Entrada:** colunas `LATITUDE`/`LONGITUDE` (ou `LAT`/`LON`), em graus
+  decimais, uma camada por aba da planilha. Coordenada em UTM não é convertida;
+  nenhuma planilha do acervo depende disso.
 - **CRS:** SIRGAS 2000 (`EPSG:4674`) por padrão, o mesmo que o SGB declara no
   shapefile das mesmas análises; alterável no seletor de projeção do QGIS.
 - **Saída:** GeoPackage ao lado da planilha, com todos os atributos originais
@@ -184,6 +186,8 @@ acervo_cprm/
 ├── dialogo_camadas.py    seleção do que entra no projeto
 ├── dialogo_xyz.py        o que converter, e por que o plugin leu assim
 ├── baixador.py           QgsTask: download, verificação, extração
+├── geosgb.py             lê no site do SGB o que o catálogo ainda não tem
+├── tarefa_catalogo.py    QgsTask: atualização do catálogo
 ├── tarefa_xyz.py         QgsTask: conversão do XYZ, com progresso
 ├── tarefa_tabelas.py     QgsTask: conversão das planilhas de geoquímica
 ├── geoquimica.py         junta a planilha de análises ao shape das amostras
@@ -230,23 +234,25 @@ Decisões que valem registro:
 
 ## O catálogo
 
-O plugin não conversa com a API do GEOSGB: o catálogo já traz o `link_download`
-verificado.
+O catálogo já traz o `link_download` verificado.
+O plugin só conversa com o site do SGB no *Atualizar catálogo*: ele baixa o
+`catalogo.csv.gz` deste repositório e acrescenta o que o site lista e o catálogo
+ainda não tem (`geosgb.py`), comparando os IDs.
 
 ```powershell
-python gerar_catalogo.py
+python gerar_catalogo.py --origem caminho\catalogo.csv
 ```
 
 Lê o `catalogo.csv` completo, filtra por `config.TIPOS_INCLUIDOS` e
 `status=ok`, mantém 12 das 35 colunas e grava comprimido — de 5,3 MB para
-174 KB.
+174 KB. Sem `--origem`, procura o `catalogo.csv` na raiz do repositório.
 
 ---
 
 ## Testes
 
 ```powershell
-$q = "C:\Program Files\QGIS 4.0.1\bin\python-qgis.bat"
+$q = "C:\Program Files\QGIS 4.2.2\bin\python-qgis.bat"
 
 & $q testes\test_plugin.py              # lógica + um download real
 & $q testes\test_plugin.py --sem-rede   # sem tocar a rede
@@ -254,11 +260,16 @@ $q = "C:\Program Files\QGIS 4.0.1\bin\python-qgis.bat"
 & $q testes\test_alfa.py                # a banda alfa dos GeoTIFF
 & $q testes\test_geoquimica.py          # a junção das análises ao shape
 & $q testes\test_carga.py               # o plugin com interface de verdade
+& $q testes\test_download.py            # a pasta do pacote e as interrupções
+& $q testes\test_geosgb.py              # as novidades do site do SGB
+& $q testes\test_folhas.py              # a localização pela folha
+& $q testes\test_municipios.py          # ir para um município
+& $q testes\test_projetos.py            # a localização dos projetos
 ```
 
-São **326 testes** — 78 de lógica, 53 do leitor de XYZ, 34 da junção de
-geoquímica, 27 da malha do IBGE, 19 dos municípios, 10 dos projetos, 20 da banda
-alfa e 85 com interface de verdade —, rodando dentro do QGIS e não contra dublês: é o único jeito de pegar enum
+São **380 testes** — 78 de lógica, 53 do leitor de XYZ, 34 da junção de
+geoquímica, 27 da malha do IBGE, 19 dos municípios, 10 dos projetos, 23 da banda
+alfa, 37 do download, 14 das novidades do site e 85 com interface de verdade —, rodando dentro do QGIS e não contra dublês: é o único jeito de pegar enum
 renomeado no PyQt6 ou sinal que não existe mais.
 
 `test_xyz.py` usa recortes reais dos arquivos do SGB. Quase todo teste ali trava
